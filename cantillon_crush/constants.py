@@ -60,21 +60,38 @@ class Tier(Enum):
     SATOSHI_LASER = "satoshi_laser"
 
 
-# Tier -> (damage_per_shot, points_to_unlock, accent_color)
-# Unlock thresholds are tuned so each tier takes ~2-3 completed levels to reach.
-# Points are banked at LEVEL COMPLETION (not per-kill), so unlocks happen between
-# levels, never mid-level. Easy to retune here after playtest.
+# Tier -> (damage_per_shot, unlock_cost, accent_color)
+# unlock_cost is denominated in the PREVIOUS tier's currency (see PREV_TIER):
+#   Silver costs 45 cowrie shells, Gold costs 55 silver, Bitcoin costs 65 gold,
+#   Laser Eyes costs 75 bitcoin. You earn 1 coin of your CURRENT (highest-unlocked)
+#   currency per enemy killed, banked at level completion. Tunable here.
 TIER_CONFIG = {
     Tier.SEASHELLS: (1, 0, SEASHELL_TAN),       # starting tier
-    Tier.SILVER: (2, 500, SILVER_GRAY),
-    Tier.GOLD: (3, 1800, GOLD_YELLOW),
-    Tier.BITCOIN: (5, 4000, BITCOIN_ORANGE),
-    Tier.SATOSHI_LASER: (10, 8000, BITCOIN_ORANGE),
+    Tier.SILVER: (2, 45, SILVER_GRAY),          # 45 cowrie shells
+    Tier.GOLD: (3, 55, GOLD_YELLOW),            # 55 silver
+    Tier.BITCOIN: (5, 65, BITCOIN_ORANGE),      # 65 gold
+    Tier.SATOSHI_LASER: (10, 75, LASER_RED),    # 75 bitcoin
 }
 
-# Points awarded for completing a level (on top of enemy-kill points), scaled by
-# level number. Banked into lifetime points at level completion.
-LEVEL_COMPLETE_BONUS_PER_LEVEL = 75
+# Which currency unlocks which (the tier you spend to unlock the next).
+PREV_TIER = {
+    Tier.SILVER: Tier.SEASHELLS,
+    Tier.GOLD: Tier.SILVER,
+    Tier.BITCOIN: Tier.GOLD,
+    Tier.SATOSHI_LASER: Tier.BITCOIN,
+}
+
+# Short human names used in unlock prompts ("Unlock Silver with 45 cowrie shells").
+CURRENCY_NAME = {
+    Tier.SEASHELLS: "cowrie shells",
+    Tier.SILVER: "silver",
+    Tier.GOLD: "gold",
+    Tier.BITCOIN: "bitcoin",
+    Tier.SATOSHI_LASER: "laser eyes",
+}
+
+# Bonus coins for completing a level (small; main earning is per-kill).
+LEVEL_COMPLETE_BONUS_COINS = 5
 
 # Laser-eye Satoshi (final tier) — finite-pierce, not infinite
 LASER_PIERCE_MAX = 5  # max enemies penetrated per beam-shot

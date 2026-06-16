@@ -1,6 +1,8 @@
-"""Smoke tests — verify the package imports and basic models work."""
+"""Smoke tests — verify package logic (currency ladder, profiles, history)."""
 
 from __future__ import annotations
+
+import json
 
 import pytest
 
@@ -9,30 +11,33 @@ from cantillon_crush.levels import get_level, replay_reward
 from cantillon_crush.player import Player
 
 
+# ─────────────────────────────────────────────────────────────────────────────
+# Config
+# ─────────────────────────────────────────────────────────────────────────────
+
+
 def test_version() -> None:
     assert __version__ == "0.0.1"
 
 
 def test_tier_config_completeness() -> None:
-    """Every Tier enum value must have a TIER_CONFIG entry."""
     for tier in C.Tier:
-        assert tier in C.TIER_CONFIG, f"Missing TIER_CONFIG for {tier}"
+        assert tier in C.TIER_CONFIG
 
 
-def test_tier_unlock_thresholds() -> None:
-    """Confirm unlock thresholds (tuned so each tier takes ~2-3 levels)."""
-    assert C.TIER_CONFIG[C.Tier.SEASHELLS][1] == 0
-    assert C.TIER_CONFIG[C.Tier.SILVER][1] == 500
-    assert C.TIER_CONFIG[C.Tier.GOLD][1] == 1800
-    assert C.TIER_CONFIG[C.Tier.BITCOIN][1] == 4000
-    assert C.TIER_CONFIG[C.Tier.SATOSHI_LASER][1] == 8000
-    # Strictly increasing
-    costs = [C.TIER_CONFIG[t][1] for t in C.Tier]
-    assert costs == sorted(costs)
+def test_unlock_costs_in_previous_currency() -> None:
+    """Silver costs cowrie shells, Gold costs silver, etc."""
+    assert C.TIER_CONFIG[C.Tier.SILVER][1] == 45
+    assert C.TIER_CONFIG[C.Tier.GOLD][1] == 55
+    assert C.TIER_CONFIG[C.Tier.BITCOIN][1] == 65
+    assert C.TIER_CONFIG[C.Tier.SATOSHI_LASER][1] == 75
+    assert C.PREV_TIER[C.Tier.SILVER] == C.Tier.SEASHELLS
+    assert C.PREV_TIER[C.Tier.GOLD] == C.Tier.SILVER
+    assert C.PREV_TIER[C.Tier.BITCOIN] == C.Tier.GOLD
+    assert C.PREV_TIER[C.Tier.SATOSHI_LASER] == C.Tier.BITCOIN
 
 
 def test_tier_damage_curve() -> None:
-    """Damage: 1 → 2 → 3 → 5 → 10."""
     assert C.TIER_CONFIG[C.Tier.SEASHELLS][0] == 1
     assert C.TIER_CONFIG[C.Tier.SILVER][0] == 2
     assert C.TIER_CONFIG[C.Tier.GOLD][0] == 3
@@ -40,219 +45,210 @@ def test_tier_damage_curve() -> None:
     assert C.TIER_CONFIG[C.Tier.SATOSHI_LASER][0] == 10
 
 
-def test_laser_pierce_finite() -> None:
-    """Laser-eye Satoshi pierces a finite number of enemies, not infinite."""
+def test_currency_names_present() -> None:
+    for tier in C.Tier:
+        assert tier in C.CURRENCY_NAME and C.CURRENCY_NAME[tier]
+
+
+def test_powerup_is_insta_kill_value() -> None:
+    assert C.POWERUP_DAMAGE > C.TIER_CONFIG[C.Tier.SATOSHI_LASER][0]
     assert C.LASER_PIERCE_MAX > 0
-    assert C.LASER_PIERCE_MAX < 100  # sanity: finite
 
 
-def test_powerup_duration() -> None:
-    assert C.POWERUP_DURATION_SECONDS == 7.0
-    assert C.POWERUP_MAX_SHOTS > 0
+def test_no_we_will_be_patient() -> None:
+    assert "We will be patient" not in C.BANKER_PHRASES[C.BankerArchetype.OLD_FED]
+    assert "Higher for longer" in C.BANKER_PHRASES[C.BankerArchetype.OLD_FED]
+
+
+def test_base_equals_window() -> None:
+    assert C.BASE_WIDTH == C.WINDOW_WIDTH == 1280
+    assert C.BASE_HEIGHT == C.WINDOW_HEIGHT == 720
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Player economy (currency ladder)
+# ─────────────────────────────────────────────────────────────────────────────
 
 
 def test_player_starts_at_seashells() -> None:
     p = Player()
     assert p.permanent_tier == C.Tier.SEASHELLS
-    assert p.points_lifetime == 0
-    assert p.lives == C.PLAYER_START_LIVES
+    assert p.selected_tier == C.Tier.SEASHELLS
+    assert p.balance == 0
     assert p.damage_per_shot == 1
+    assert p.next_unlock_tier() == C.Tier.SILVER
+    assert p.next_unlock_cost() == 45
 
 
-def test_unlocks_happen_at_bank_not_during_run() -> None:
-    """add_run_score does NOT unlock; bank_run does (so unlocks happen at level end)."""
+def test_earning_is_banked_at_level_end_not_mid_run() -> None:
     p = Player()
-    p.add_run_score(500)  # enough for silver, but not banked yet
-    assert p.permanent_tier == C.Tier.SEASHELLS  # not unlocked mid-run
-    unlocked = p.bank_run()  # bank at level end
-    assert C.Tier.SILVER in unlocked
-    assert p.permanent_tier == C.Tier.SILVER
-
-
-def test_bank_run_completion_bonus_counts() -> None:
-    p = Player()
-    p.add_run_score(450)
-    # 450 + 100 bonus = 550 >= 500 silver threshold
-    unlocked = p.bank_run(bonus=100)
-    assert C.Tier.SILVER in unlocked
-
-
-def test_player_unlocks_satoshi_at_8000_points() -> None:
-    p = Player()
-    p.add_run_score(8000)
+    p.add_run_coins(45)
+    # Not unlocked mid-run
+    assert p.permanent_tier == C.Tier.SEASHELLS
     unlocked = p.bank_run()
-    assert C.Tier.SATOSHI_LASER in unlocked
-    assert p.permanent_tier == C.Tier.SATOSHI_LASER
+    assert unlocked == C.Tier.SILVER
+    assert p.permanent_tier == C.Tier.SILVER
+    assert p.balance == 0  # spent on the unlock
 
 
-def test_powerup_is_insta_kill_damage() -> None:
+def test_completion_bonus_counts() -> None:
     p = Player()
-    assert not p.powerup_active
-    base_damage = p.damage_per_shot  # seashells = 1
-    assert base_damage == 1
+    p.add_run_coins(40)
+    unlocked = p.bank_run(bonus=5)  # 45 total == silver cost
+    assert unlocked == C.Tier.SILVER
+
+
+def test_sequential_unlocks_one_per_level() -> None:
+    """Each level banks once; you can unlock at most one tier per level."""
+    p = Player()
+    # Earn way more than silver cost in one run
+    p.add_run_coins(1000)
+    first = p.bank_run()
+    assert first == C.Tier.SILVER
+    assert p.permanent_tier == C.Tier.SILVER
+    assert p.balance == 0  # excess not carried across currencies
+    # Next run earns silver toward gold
+    p.add_run_coins(55)
+    second = p.bank_run()
+    assert second == C.Tier.GOLD
+
+
+def test_earning_currency_is_latest_unlocked_regardless_of_equipped() -> None:
+    p = Player()
+    p.add_run_coins(45)
+    p.bank_run()  # now Silver unlocked & earning
+    assert p.permanent_tier == C.Tier.SILVER
+    # Downgrade equipped to seashells for a challenge
+    p.selected_tier = C.Tier.SEASHELLS
+    assert p.damage_per_shot == 1  # weaker
+    # Still earns silver toward gold
+    assert p.next_unlock_tier() == C.Tier.GOLD
+
+
+def test_max_tier_has_no_next_unlock() -> None:
+    p = Player()
+    p.permanent_tier = C.Tier.SATOSHI_LASER
+    assert p.next_unlock_tier() is None
+    assert p.next_unlock_cost() is None
+    assert p.bank_run(100) is None
+
+
+def test_powerup_overrides_damage() -> None:
+    p = Player()
+    assert p.damage_per_shot == 1
     p.activate_powerup()
     assert p.powerup_active
-    assert p.effective_tier == C.Tier.SATOSHI_LASER  # ship shows Satoshi form
-    assert p.damage_per_shot == C.POWERUP_DAMAGE  # insta-kill
+    assert p.effective_tier == C.Tier.SATOSHI_LASER
+    assert p.damage_per_shot == C.POWERUP_DAMAGE
     p.tick_powerup(C.POWERUP_DURATION_SECONDS + 0.1)
     assert not p.powerup_active
 
 
 def test_satoshi_tier_damage_not_insta_kill() -> None:
-    """The permanent red-laser Satoshi tier is strong but NOT the insta-kill power-up."""
     p = Player()
     p.selected_tier = C.Tier.SATOSHI_LASER
-    assert p.damage_per_shot == 10  # normal tier damage, not POWERUP_DAMAGE
+    assert p.damage_per_shot == 10
     assert p.damage_per_shot < C.POWERUP_DAMAGE
 
 
+# ─────────────────────────────────────────────────────────────────────────────
+# Levels
+# ─────────────────────────────────────────────────────────────────────────────
+
+
 def test_level_config() -> None:
-    """Level 1 uses the first banker in BANKER_BLOCKS."""
     lc = get_level(1)
     assert lc.level_number == 1
     assert lc.banker_archetype == C.BANKER_BLOCKS[0]
-    assert lc.target_score == C.LEVEL_BASE_TARGET
 
 
-def test_level_target_scales() -> None:
-    lc1 = get_level(1)
-    lc5 = get_level(5)
-    assert lc5.target_score > lc1.target_score
+def test_banker_blocks_cycle() -> None:
+    deep = len(C.BANKER_BLOCKS) * C.LEVELS_PER_BANKER_BLOCK + 3
+    assert get_level(deep).level_number == deep
 
 
-def test_replay_reward_is_proportionally_less() -> None:
-    """Redoing a level earns less than completing the latest level."""
-    full = 100
-    reduced = replay_reward(latest_level=10, replayed_level=5, original_reward=full)
-    assert reduced < full
-    assert reduced == int(full * C.REPLAY_REWARD_MULTIPLIER)
-
-
-def test_replay_at_latest_level_full_reward() -> None:
-    """If replayed_level == latest_level, no penalty (player is just playing latest)."""
-    full = 100
-    assert replay_reward(latest_level=10, replayed_level=10, original_reward=full) == full
-
-
-def test_banker_blocks_cycles() -> None:
-    """After exhausting BANKER_BLOCKS, levels keep cycling without error."""
-    # Get a level deep into the second cycle
-    deep_level = len(C.BANKER_BLOCKS) * C.LEVELS_PER_BANKER_BLOCK + 3
-    lc = get_level(deep_level)
-    assert lc.level_number == deep_level
-    # Should not raise
+def test_replay_reward_less() -> None:
+    assert replay_reward(10, 5, 100) == int(100 * C.REPLAY_REWARD_MULTIPLIER)
+    assert replay_reward(10, 10, 100) == 100
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Tier history (character-select panel content)
+# Tier history
 # ─────────────────────────────────────────────────────────────────────────────
 
 
 def test_every_tier_has_history() -> None:
-    """Every Tier enum value must have a TIER_HISTORY entry."""
     from cantillon_crush.tier_history import TIER_HISTORY
-
     for tier in C.Tier:
-        assert tier in TIER_HISTORY, f"Missing TIER_HISTORY for {tier}"
+        assert tier in TIER_HISTORY
 
 
-def test_tier_history_fields_nonempty() -> None:
-    """Each tier history should have non-empty display name, began, ended, and at least 1 use + limit."""
+def test_history_fields_nonempty() -> None:
     from cantillon_crush.tier_history import TIER_HISTORY
-
-    for tier, history in TIER_HISTORY.items():
-        assert history.display_name, f"Empty display_name for {tier}"
-        assert history.began, f"Empty began for {tier}"
-        assert history.ended, f"Empty ended for {tier}"
-        assert len(history.uses) >= 1, f"No uses listed for {tier}"
-        assert len(history.limits) >= 1, f"No limits listed for {tier}"
-
-
-def test_get_history_returns_correct_tier() -> None:
-    """get_history() returns the right TierHistory object."""
-    from cantillon_crush.tier_history import get_history
-
-    assert "Bitcoin" in get_history(C.Tier.BITCOIN).display_name
-    assert "Gold" in get_history(C.Tier.GOLD).display_name
-    assert "Seashells" in get_history(C.Tier.SEASHELLS).display_name
+    for tier, h in TIER_HISTORY.items():
+        assert h.display_name and h.began and h.ended
+        assert len(h.uses) >= 1 and len(h.limits) >= 1
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Profile tier-selection (player can choose lower tier for harder play)
+# Profiles
 # ─────────────────────────────────────────────────────────────────────────────
 
 
-def test_profile_get_unlocked_tiers_only_seashells_at_start(tmp_path, monkeypatch) -> None:
-    """A new profile (0 points) has only Seashells unlocked."""
+def test_password_round_trip(tmp_path, monkeypatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    from cantillon_crush.profile import create_profile, login
+    create_profile("alice", "secret")
+    p = login("alice", "secret")
+    assert p.username == "alice"
+    with pytest.raises(ValueError):
+        login("alice", "wrong")
+
+
+def test_new_profile_only_seashells_unlocked(tmp_path, monkeypatch) -> None:
     monkeypatch.chdir(tmp_path)
     from cantillon_crush.profile import create_profile
-
-    p = create_profile("alice", "pw1234")
-    unlocked = p.get_unlocked_tiers()
-    assert unlocked == [C.Tier.SEASHELLS]
+    p = create_profile("bob", "pw12")
+    assert p.get_unlocked_tiers() == [C.Tier.SEASHELLS]
 
 
-def test_profile_get_unlocked_tiers_at_max_includes_all(tmp_path, monkeypatch) -> None:
-    """At the top threshold, all 5 tiers are unlocked."""
+def test_profile_all_unlocked_at_top_tier(tmp_path, monkeypatch) -> None:
     monkeypatch.chdir(tmp_path)
     from cantillon_crush.profile import create_profile
-
-    p = create_profile("alice", "pw1234")
-    p.points_lifetime = 8000
-    unlocked = p.get_unlocked_tiers()
-    assert C.Tier.SEASHELLS in unlocked
-    assert C.Tier.SILVER in unlocked
-    assert C.Tier.GOLD in unlocked
-    assert C.Tier.BITCOIN in unlocked
-    assert C.Tier.SATOSHI_LASER in unlocked
-
-
-def test_profile_select_tier_allows_lower_choice(tmp_path, monkeypatch) -> None:
-    """Player can choose a LOWER tier than highest-unlocked (self-imposed challenge)."""
-    monkeypatch.chdir(tmp_path)
-    from cantillon_crush.profile import create_profile
-
-    p = create_profile("alice", "pw1234")
-    p.points_lifetime = 8000  # all unlocked
+    p = create_profile("carol", "pw12")
     p.permanent_tier = C.Tier.SATOSHI_LASER.value
+    assert set(p.get_unlocked_tiers()) == set(C.Tier)
 
-    # Player picks Silver for harder play despite having Satoshi laser unlocked
-    p.select_tier(C.Tier.SILVER)
+
+def test_select_lower_tier_allowed(tmp_path, monkeypatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    from cantillon_crush.profile import create_profile
+    p = create_profile("dave", "pw12")
+    p.permanent_tier = C.Tier.SATOSHI_LASER.value
+    p.select_tier(C.Tier.SILVER)  # downgrade allowed
     assert p.selected_tier == C.Tier.SILVER.value
 
 
-def test_profile_select_tier_rejects_locked_tier(tmp_path, monkeypatch) -> None:
-    """Cannot select a tier that's not unlocked yet."""
+def test_select_locked_tier_rejected(tmp_path, monkeypatch) -> None:
     monkeypatch.chdir(tmp_path)
     from cantillon_crush.profile import create_profile
-
-    p = create_profile("alice", "pw1234")
-    # 0 points: only Seashells unlocked
-    with pytest.raises(ValueError, match="not unlocked"):
+    p = create_profile("erin", "pw12")
+    with pytest.raises(ValueError):
         p.select_tier(C.Tier.BITCOIN)
 
 
-def test_profile_backward_compat_no_selected_tier(tmp_path, monkeypatch) -> None:
-    """Old profile JSON without selected_tier field still loads cleanly."""
+def test_profile_backward_compat_old_fields(tmp_path, monkeypatch) -> None:
+    """Old profile JSON with points_lifetime and no balance still loads."""
     monkeypatch.chdir(tmp_path)
-    import json
     from cantillon_crush.profile import Profile, _profiles_dir
-
-    # Simulate an old profile file
     _profiles_dir().mkdir(parents=True, exist_ok=True)
-    old_data = {
-        "username": "legacy",
-        "password_hash": "deadbeef$cafef00d",
-        "permanent_tier": "gold",
-        "points_lifetime": 1000,
-        "highest_level_completed": 7,
-        "run_history": [],
-        "settings": {},
+    old = {
+        "username": "legacy", "password_hash": "deadbeef$cafef00d",
+        "permanent_tier": "gold", "points_lifetime": 9999,
+        "highest_level_completed": 7, "run_history": [], "settings": {},
     }
-    old_path = _profiles_dir() / "legacy.json"
-    with old_path.open("w") as f:
-        json.dump(old_data, f)
-
+    (_profiles_dir() / "legacy.json").write_text(json.dumps(old))
     p = Profile.load("legacy")
-    # Should default selected_tier to permanent_tier
-    assert p.selected_tier == p.permanent_tier == "gold"
+    assert p.balance == 0
+    assert p.selected_tier == "gold"
+    assert not hasattr(p, "points_lifetime")

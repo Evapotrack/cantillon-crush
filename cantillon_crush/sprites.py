@@ -110,11 +110,27 @@ def player_sprite(tier: C.Tier, powerup: bool = False) -> pygame.Surface:
         _SPRITE_CACHE[key] = surf
         return surf
 
-    # Laser-eye Satoshi: ship color is red (permanent) or orange (power-up)
+    # Laser-eye Satoshi: a black hooded figure with Twitter-style laser eyes.
+    # Eyes/beams glow RED (permanent tier) or ORANGE (temporary power-up).
     if tier == C.Tier.SATOSHI_LASER:
-        color = C.BITCOIN_ORANGE if powerup else C.LASER_RED
+        laser = C.BITCOIN_ORANGE if powerup else C.LASER_RED
+        hood = (26, 26, 32)
+        hood_shadow = (12, 12, 16)
+        # Shoulders / cloak
+        pygame.draw.ellipse(surf, hood, (3, h - 24, w - 6, 22))
+        # Hooded head
+        pygame.draw.ellipse(surf, hood, (cx - 16, 5, 32, 34))
+        # Face shadow inside the hood
+        pygame.draw.ellipse(surf, hood_shadow, (cx - 9, 15, 18, 21))
+        # Two glowing laser eyes + upward beams (firing direction)
+        for ex in (cx - 5, cx + 5):
+            pygame.draw.line(surf, laser, (ex, 23), (ex, 0), 2)          # beam up
+            pygame.draw.circle(surf, laser, (ex, 23), 3)                 # eye glow
+            pygame.draw.circle(surf, (255, 255, 255), (ex, 23), 1)       # hot core
+        _SPRITE_CACHE[key] = surf
+        return surf
 
-    # Ship-shape (triangle) with tier color
+    # Silver / Gold / Bitcoin: ship-shape (triangle) with tier color
     points = [(cx, 6), (6, h - 6), (w - 6, h - 6)]
     pygame.draw.polygon(surf, color, points)
     cockpit_color = tuple(max(0, c - 60) for c in color[:3])
@@ -125,15 +141,8 @@ def player_sprite(tier: C.Tier, powerup: bool = False) -> pygame.Surface:
         C.Tier.SILVER: "Ag",
         C.Tier.GOLD: "Au",
         C.Tier.BITCOIN: "B",
-        C.Tier.SATOSHI_LASER: "S",
     }[tier]
     _draw_letter(surf, label, C.WHITE, (cx, h - 18), size=16)
-
-    # Laser-eye Satoshi: glow halo (red, or orange when powered up)
-    if tier == C.Tier.SATOSHI_LASER:
-        glow = C.BITCOIN_ORANGE if powerup else C.LASER_RED
-        for r in (cx + 2, cx + 5):
-            pygame.draw.circle(surf, (*glow, 60), (cx, h // 2), r, 1)
 
     _SPRITE_CACHE[key] = surf
     return surf

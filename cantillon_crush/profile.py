@@ -109,15 +109,18 @@ def _validate_password(password: str) -> None:
 # ─────────────────────────────────────────────────────────────────────────────
 
 
+_TIER_ORDER = list(C.Tier)
+
+
 @dataclass
 class Profile:
     """In-memory profile model."""
 
     username: str
     password_hash: str
-    permanent_tier: str = C.Tier.SEASHELLS.value
-    selected_tier: str = C.Tier.SEASHELLS.value
-    points_lifetime: int = 0
+    permanent_tier: str = C.Tier.SEASHELLS.value   # highest unlocked
+    selected_tier: str = C.Tier.SEASHELLS.value    # equipped
+    balance: int = 0                               # coins toward next unlock
     highest_level_completed: int = 0
     run_history: list = field(default_factory=list)
     settings: dict = field(default_factory=dict)
@@ -130,32 +133,39 @@ class Profile:
 
     @classmethod
     def load(cls, username: str) -> "Profile":
-        """Read profile JSON from disk; tolerate older profiles missing fields."""
+        """Read profile JSON from disk; tolerate older profiles missing/extra fields."""
         path = _profile_path(username)
         if not path.exists():
             raise FileNotFoundError(f"No profile for {username}")
         with path.open("r", encoding="utf-8") as f:
             data = json.load(f)
-        # Backward-compat: older profiles may not have selected_tier
+        # Migration: drop old fields, fill new ones
+        data.pop("points_lifetime", None)
         if "selected_tier" not in data:
             data["selected_tier"] = data.get("permanent_tier", C.Tier.SEASHELLS.value)
+        if "balance" not in data:
+            data["balance"] = 0
+        # Drop any other unexpected keys to avoid TypeError
+        allowed = {
+            "username", "password_hash", "permanent_tier", "selected_tier",
+            "balance", "highest_level_completed", "run_history", "settings",
+        }
+        data = {k: v for k, v in data.items() if k in allowed}
         return cls(**data)
 
+    def _permanent_tier_enum(self) -> C.Tier:
+        for t in C.Tier:
+            if t.value == self.permanent_tier:
+                return t
+        return C.Tier.SEASHELLS
+
     def get_unlocked_tiers(self) -> list[C.Tier]:
-        """Return all tiers the player has unlocked, ordered by power."""
-        unlocked = []
-        for tier, (_dmg, unlock_cost, _color) in C.TIER_CONFIG.items():
-            if self.points_lifetime >= unlock_cost:
-                unlocked.append(tier)
-        return unlocked
+        """All tiers from Seashells up to and including the highest unlocked."""
+        idx = _TIER_ORDER.index(self._permanent_tier_enum())
+        return _TIER_ORDER[: idx + 1]
 
     def select_tier(self, tier: C.Tier) -> None:
-        """Set the player-chosen tier for next run.
-
-        Allows choosing a LOWER tier than permanent_tier for self-imposed
-        challenge (e.g., Silver on Bitcoin-tier levels). Raises if attempting
-        to select a tier that isn't unlocked.
-        """
+        """Equip a tier (may be lower than highest for a challenge). Raises if locked."""
         if tier not in self.get_unlocked_tiers():
             raise ValueError(f"Tier {tier.value} is not unlocked yet")
         self.selected_tier = tier.value
