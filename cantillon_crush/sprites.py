@@ -285,16 +285,20 @@ def background_surface(width: int, height: int, parallax_offset: float = 0.0) ->
 
 
 def title_logo() -> pygame.Surface:
-    """Splash-screen logo: 'Cantillon Crush' text on a transparent surface."""
+    """Splash-screen logo: 'Cantillon Crush' text.
+
+    The surface is sized to fit the text exactly (plus a small margin) so the
+    text is never clipped. The caller scales it to fit the screen.
+    """
     key = "title_logo"
     if key in _SPRITE_CACHE:
         return _SPRITE_CACHE[key]
 
-    surf = _new_surface(480, 100)
     font_big = pygame.font.SysFont("Courier", 56, bold=True)
     text = font_big.render("Cantillon Crush", True, C.BITCOIN_ORANGE)
-    rect = text.get_rect(center=(240, 50))
-    surf.blit(text, rect)
+    margin = 12
+    surf = _new_surface(text.get_width() + margin * 2, text.get_height() + margin * 2)
+    surf.blit(text, (margin, margin))
 
     _SPRITE_CACHE[key] = surf
     return surf

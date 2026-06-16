@@ -1,12 +1,16 @@
-"""Local profile save/load with bcrypt password hashing.
+"""Local profile save/load with stdlib password hashing.
 
 Profiles stored as JSON files in PROFILES_DIR. One file per profile, named
 {username}.json. No network, no cloud — entirely local.
 
+Password hashing uses Python's built-in hashlib.pbkdf2_hmac (no external
+dependency). This is plenty for a local single-player game and avoids the
+fragile passlib/bcrypt packaging issues.
+
 Schema:
     {
         "username": str,
-        "password_hash": str (bcrypt),
+        "password_hash": str ("salt_hex$hash_hex"),
         "permanent_tier": str (enum value)   # highest unlocked
         "selected_tier": str (enum value)    # player-chosen for next run
         "points_lifetime": int,
@@ -21,18 +25,52 @@ Player can choose a LOWER tier than permanent_tier for harder gameplay
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
+import os
 import re
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-
-from passlib.hash import bcrypt
 
 from cantillon_crush import constants as C
 
 
 # Allow letters, digits, underscore, hyphen; this is what gets used as the filename
 USERNAME_PATTERN = re.compile(r"^[A-Za-z0-9_-]+$")
+
+# PBKDF2 parameters
+_PBKDF2_ITERATIONS = 100_000
+_SALT_BYTES = 16
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Password hashing (stdlib only)
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+def _hash_password(password: str, salt: bytes | None = None) -> str:
+    """Return 'salt_hex$hash_hex' using PBKDF2-HMAC-SHA256."""
+    if salt is None:
+        salt = os.urandom(_SALT_BYTES)
+    dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, _PBKDF2_ITERATIONS)
+    return f"{salt.hex()}${dk.hex()}"
+
+
+def _verify_password(password: str, stored: str) -> bool:
+    """Verify a password against a stored 'salt_hex$hash_hex' string."""
+    try:
+        salt_hex, hash_hex = stored.split("$", 1)
+        salt = bytes.fromhex(salt_hex)
+    except (ValueError, TypeError):
+        return False
+    dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, _PBKDF2_ITERATIONS)
+    return hmac.compare_digest(dk.hex(), hash_hex)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Paths
+# ─────────────────────────────────────────────────────────────────────────────
 
 
 def _profiles_dir() -> Path:
@@ -64,6 +102,11 @@ def _validate_password(password: str) -> None:
         raise ValueError(
             f"Password must be at least {C.MIN_PASSWORD_LENGTH} characters"
         )
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Profile model
+# ─────────────────────────────────────────────────────────────────────────────
 
 
 @dataclass
@@ -129,8 +172,7 @@ def create_profile(username: str, password: str) -> Profile:
     if profile_exists(username):
         raise ValueError(f"Profile {username} already exists")
 
-    password_hash = bcrypt.using(rounds=C.BCRYPT_ROUNDS).hash(password)
-    profile = Profile(username=username, password_hash=password_hash)
+    profile = Profile(username=username, password_hash=_hash_password(password))
     profile.save()
     return profile
 
@@ -141,7 +183,7 @@ def login(username: str, password: str) -> Profile:
     if not profile_exists(username):
         raise ValueError(f"No profile for {username}")
     profile = Profile.load(username)
-    if not bcrypt.verify(password, profile.password_hash):
+    if not _verify_password(password, profile.password_hash):
         raise ValueError("Invalid password")
     return profile
 

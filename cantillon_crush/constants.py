@@ -214,9 +214,8 @@ REPLAY_REWARD_MULTIPLIER = 0.4  # 40% of original level reward
 PROFILES_DIR = "profiles"        # local dir for profile JSON files
 MAX_USERNAME_LENGTH = 16
 MIN_PASSWORD_LENGTH = 4          # personal app; keep simple
-
-# bcrypt rounds (default 12; lower for faster dev, higher for production)
-BCRYPT_ROUNDS = 10
+# Password hashing uses stdlib hashlib.pbkdf2_hmac (see profile.py) — no
+# external dependency, no packaging fragility.
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Controls (per design spec)

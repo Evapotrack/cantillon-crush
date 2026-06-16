@@ -217,7 +217,7 @@ def test_profile_backward_compat_no_selected_tier(tmp_path, monkeypatch) -> None
     _profiles_dir().mkdir(parents=True, exist_ok=True)
     old_data = {
         "username": "legacy",
-        "password_hash": "$2b$10$ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz1234",
+        "password_hash": "deadbeef$cafef00d",
         "permanent_tier": "gold",
         "points_lifetime": 1000,
         "highest_level_completed": 7,

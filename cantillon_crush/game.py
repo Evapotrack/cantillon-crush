@@ -410,9 +410,11 @@ class GameEngine:
         bg = sprites.background_surface(sw, sh, parallax_offset=self.title_elapsed * 10)
         self.screen.blit(bg, (0, 0))
         logo = sprites.title_logo()
-        scale = sw / 480
+        # Scale to fit within 90% of screen width, never upscale beyond native
+        max_w = sw * 0.9
+        scale = min(1.0, max_w / logo.get_width())
         scaled_logo = pygame.transform.scale(
-            logo, (int(logo.get_width() * scale * 0.8), int(logo.get_height() * scale * 0.8))
+            logo, (int(logo.get_width() * scale), int(logo.get_height() * scale))
         )
         rect = scaled_logo.get_rect(center=(sw // 2, sh // 2 - 30))
         self.screen.blit(scaled_logo, rect)
@@ -430,6 +432,12 @@ class GameEngine:
     def _draw_main_menu(self) -> None:
         sw, sh = self.screen.get_size()
         title = self.font_big.render("Cantillon Crush", True, C.BITCOIN_ORANGE)
+        # Scale down if wider than 90% of screen
+        if title.get_width() > sw * 0.9:
+            s = (sw * 0.9) / title.get_width()
+            title = pygame.transform.scale(
+                title, (int(title.get_width() * s), int(title.get_height() * s))
+            )
         self.screen.blit(title, title.get_rect(center=(sw // 2, sh // 4)))
 
         assert self.profile is not None
