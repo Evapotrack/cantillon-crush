@@ -222,14 +222,10 @@ class GameEngine:
             max_level = self.profile.highest_level_completed + 1
             if key == KEY_ESCAPE:
                 self._to(GameState.MAIN_MENU)
-            elif key in (KEY_LEFT, pygame.K_a):
-                self.level_cursor = max(1, self.level_cursor - 1)
-            elif key in (KEY_RIGHT, pygame.K_d):
-                self.level_cursor = min(max_level, self.level_cursor + 1)
-            elif key == pygame.K_UP:
-                self.level_cursor = max(1, self.level_cursor - 10)
-            elif key == pygame.K_DOWN:
-                self.level_cursor = min(max_level, self.level_cursor + 10)
+            elif key in (pygame.K_UP, KEY_RIGHT, pygame.K_w, pygame.K_d):
+                self.level_cursor = min(max_level, self.level_cursor + 1)  # toward newer (top)
+            elif key in (pygame.K_DOWN, KEY_LEFT, pygame.K_s, pygame.K_a):
+                self.level_cursor = max(1, self.level_cursor - 1)          # toward older (bottom)
             elif key in (KEY_FIRE, pygame.K_RETURN):
                 self.start_level(self.level_cursor)
             return True
@@ -322,7 +318,7 @@ class GameEngine:
             self.profile.select_tier(tier)
             self.player.selected_tier = tier
             self._save_profile()  # auto-save on currency selection
-            self.show_message(f"Equipped {C.CURRENCY_NAME[tier]}")
+            self.show_message("Currency Saved", 1.5)
         else:
             cost = C.TIER_CONFIG[tier][1]
             prev = C.CURRENCY_NAME[C.PREV_TIER[tier]]
@@ -443,6 +439,8 @@ class GameEngine:
     def _complete_level(self) -> None:
         assert self.current_level is not None and self.profile is not None
         self.pending_unlock = self.player.bank_run(C.LEVEL_COMPLETE_BONUS_COINS)
+        if self.pending_unlock is not None:
+            self.show_message("Currency Unlocked", 1.8)
         if self.current_level.level_number > self.profile.highest_level_completed:
             self.profile.highest_level_completed = self.current_level.level_number
         self._save_profile()
@@ -564,38 +562,37 @@ class GameEngine:
 
     def _draw_level_select(self) -> None:
         sw, sh = self.screen.get_size()
-        self._center(self.font_big.render("Select Level", True, C.BITCOIN_ORANGE), sh // 6)
+        self._center(self.font_big.render("Select Level", True, C.BITCOIN_ORANGE), sh // 8)
         assert self.profile is not None
         max_level = self.profile.highest_level_completed + 1
         self._center(self.font_small.render(
-            "Replay any unlocked level, or play the next new one.", True, (180, 180, 180)), sh // 6 + 56)
+            "Most recently unlocked at top.  [Up/Down] move  [Space] play  [Esc] back",
+            True, (180, 180, 180)), sh // 8 + 44)
 
-        # Grid of level tiles
-        per_row = 10
-        tile = 64
-        gap = 12
-        total = max_level
-        rows = (total + per_row - 1) // per_row
-        grid_w = per_row * tile + (per_row - 1) * gap
-        start_x = (sw - grid_w) // 2
-        start_y = sh // 6 + 100
-        for n in range(1, total + 1):
-            i = n - 1
-            r, c = divmod(i, per_row)
-            x = start_x + c * (tile + gap)
-            y = start_y + r * (tile + gap)
+        # Vertical list, newest first; window scrolls to keep the cursor visible
+        levels_desc = list(range(max_level, 0, -1))
+        visible = 9
+        idx = max_level - self.level_cursor  # position of cursor in descending list
+        start = max(0, min(idx - visible // 2, max(0, len(levels_desc) - visible)))
+        shown = levels_desc[start:start + visible]
+
+        if start > 0:
+            self._center(self.font_small.render("^ newer", True, (140, 140, 140)), sh // 8 + 80)
+        y = sh // 8 + 110
+        for n in shown:
             is_cursor = (n == self.level_cursor)
-            is_next = (n == max_level)
-            border = C.BITCOIN_ORANGE if is_cursor else (C.GOLD_YELLOW if is_next else C.WHITE)
-            fill = (40, 40, 50) if not is_cursor else (70, 55, 20)
-            pygame.draw.rect(self.screen, fill, (x, y, tile, tile))
-            pygame.draw.rect(self.screen, border, (x, y, tile, tile), 3 if is_cursor else 1)
-            num = self.font_med.render(str(n), True, border)
-            self.screen.blit(num, num.get_rect(center=(x + tile // 2, y + tile // 2)))
-
-        self._center(self.font_small.render(
-            f"Level {self.level_cursor}   -   [Left/Right] move  [Space] play  [Esc] back",
-            True, (200, 200, 120)), sh - 40)
+            is_newest = (n == max_level)
+            label = f"Level {n}" + ("   (newest)" if is_newest else "")
+            color = C.BITCOIN_ORANGE if is_cursor else (C.GOLD_YELLOW if is_newest else C.WHITE)
+            surf = self.font_med.render(label, True, color)
+            rect = surf.get_rect(center=(sw // 2, y))
+            if is_cursor:
+                pygame.draw.rect(self.screen, (70, 55, 20), (rect.x - 18, rect.y - 5, rect.width + 36, rect.height + 10))
+                pygame.draw.rect(self.screen, C.BITCOIN_ORANGE, (rect.x - 18, rect.y - 5, rect.width + 36, rect.height + 10), 2)
+            self.screen.blit(surf, rect)
+            y += 42
+        if start + visible < len(levels_desc):
+            self._center(self.font_small.render("v older", True, (140, 140, 140)), y + 4)
 
     def _draw_character_select(self) -> None:
         sw, sh = self.screen.get_size()
