@@ -1,39 +1,34 @@
-"""Caricature central-banker bosses.
-
-No real names; archetype only. Each banker moves left/right at top of screen,
-firing evil dollars in patterns that scale with level difficulty.
-"""
+"""Caricature central-banker bosses."""
 
 from __future__ import annotations
 
+import random
 from dataclasses import dataclass
 
+import pygame
+
 from cantillon_crush import constants as C
+from cantillon_crush import sprites
 
 
 @dataclass
 class Banker:
-    """Boss enemy at top of screen.
-
-    Attributes:
-        archetype: which caricature
-        x: horizontal position
-        direction: 1 for right, -1 for left
-        speed: movement speed (pixels/sec)
-        fire_rate: shots-per-second of evil dollars
-        theme_color: accent color for this banker
-        primary_enemy: which enemy type they primarily spawn
-        time_since_last_shot: cooldown tracker
-    """
+    """Boss at top of screen. Moves left/right, fires evil dollars, sometimes says satirical things."""
 
     archetype: C.BankerArchetype
     x: float = 0.0
+    y: float = 30.0
     direction: int = 1
     speed: float = 0.0
     fire_rate: float = 0.0
-    theme_color: tuple[int, int, int] = (255, 255, 255)
+    theme_color: tuple = (255, 255, 255)
     primary_enemy: C.EnemyType = C.EnemyType.DOLLAR_BILL
     time_since_last_shot: float = 0.0
+    level_difficulty_multiplier: float = 1.0
+    # Speech bubble state
+    current_speech: str = ""
+    speech_time_remaining: float = 0.0
+    speech_cooldown: float = 0.0
 
     def __post_init__(self) -> None:
         speed, fire_rate, color, primary = C.BANKER_CONFIG[self.archetype]
@@ -43,20 +38,54 @@ class Banker:
         self.primary_enemy = primary
 
     def update(self, dt: float, screen_width: int) -> None:
-        """Move banker left/right; bounce off edges."""
-        self.x += self.direction * self.speed * dt
-        if self.x <= 0:
+        self.x += self.direction * self.speed * dt * self.level_difficulty_multiplier
+        if self.x <= sprites.BANKER_W // 2:
             self.direction = 1
-            self.x = 0
-        elif self.x >= screen_width:
+            self.x = sprites.BANKER_W // 2
+        elif self.x >= screen_width - sprites.BANKER_W // 2:
             self.direction = -1
-            self.x = screen_width
+            self.x = screen_width - sprites.BANKER_W // 2
         self.time_since_last_shot += dt
+        # Tick speech bubble down
+        if self.speech_time_remaining > 0:
+            self.speech_time_remaining -= dt
+            if self.speech_time_remaining <= 0:
+                self.current_speech = ""
+        if self.speech_cooldown > 0:
+            self.speech_cooldown -= dt
 
     def try_fire(self) -> bool:
-        """Return True if banker should fire on this tick."""
-        cooldown = 1.0 / self.fire_rate if self.fire_rate > 0 else float("inf")
+        cooldown = 1.0 / (self.fire_rate * self.level_difficulty_multiplier) if self.fire_rate > 0 else float("inf")
         if self.time_since_last_shot >= cooldown:
             self.time_since_last_shot = 0
+            # While firing, sometimes say a phrase
+            self.maybe_say_phrase()
             return True
         return False
+
+    def maybe_say_phrase(self) -> None:
+        """When firing, occasionally trigger a brief speech bubble."""
+        if self.speech_cooldown > 0 or self.current_speech:
+            return
+        if random.random() >= C.BANKER_SPEECH_PROBABILITY:
+            return
+        phrases = C.BANKER_PHRASES.get(self.archetype, ())
+        if not phrases:
+            return
+        self.current_speech = random.choice(phrases)
+        self.speech_time_remaining = C.BANKER_SPEECH_DURATION
+        self.speech_cooldown = C.BANKER_SPEECH_COOLDOWN
+
+    def pick_enemy_type(self) -> C.EnemyType:
+        """Choose what to fire. Globalist banker spawns mixed types."""
+        if self.archetype == C.BankerArchetype.GLOBALIST:
+            return random.choice(list(C.EnemyType))
+        # 80% primary, 20% other
+        if random.random() < 0.8:
+            return self.primary_enemy
+        return random.choice(list(C.EnemyType))
+
+    def draw(self, screen: pygame.Surface) -> None:
+        sprite = sprites.banker_sprite(self.archetype)
+        rect = sprite.get_rect(center=(int(self.x), int(self.y)))
+        screen.blit(sprite, rect)

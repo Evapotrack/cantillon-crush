@@ -1,39 +1,71 @@
 # Cantillon Crush
 
-A retro 16-bit pixel-art Galaga-style arcade game where the player progresses through currency tiers — **seashells → silver coins → gold coins → bitcoin → laser-eye Satoshi** — crushing fiat dollars fired by caricature central bankers.
+A retro 16-bit pixel-art Galaga-style arcade game where the player progresses through currency tiers — **cowrie shells → silver coins → gold coins → bitcoin → laser-eye Satoshi** — crushing fiat dollars fired by caricature central bankers.
 
 Named after the **[Cantillon Effect](https://en.wikipedia.org/wiki/Cantillon_effect)** (Richard Cantillon, 1680–1734): the principle that whoever receives newly-printed money first benefits most. The caricature central bankers are the Cantillon-Effect beneficiaries; you crush the fiat they spew.
 
 **License**: MIT — free for anyone to fork, extend, or learn from.
 
-## Status
+## Quick install on macOS (recommended)
 
-**Early scaffold.** Not yet playable. This is the cold-start-survivable starting point committed alongside the [concept brief](../../2026-06-16-cantillon-crush-game-concept.md).
+Prerequisite: Python 3.10+ (`brew install python@3.12` or python.org installer).
 
-## Quick start (development)
+```bash
+git clone https://github.com/evapotrack/btc-research.git
+cd btc-research/games/cantillon-crush
+./scripts/build_and_install.sh
+```
 
-Requires Python 3.10 or later.
+The script will:
+1. Create a Python venv
+2. Install dependencies
+3. Generate the app icon
+4. Build the `.app` with PyInstaller
+5. Copy `Cantillon Crush.app` to your Desktop
+
+**Then double-click the Desktop icon to play.**
+
+If macOS Gatekeeper blocks first launch, right-click the app → Open → confirm.
+
+## Controls
+
+| Action | Key |
+|---|---|
+| Move left | ← (Left arrow) |
+| Move right | → (Right arrow) |
+| Fire | Space bar |
+| Menu navigation | Number keys (1–5) |
+| Back / quit | Esc |
+| Quit from menu | Q |
+
+## Gameplay
+
+- **Goal**: clear all enemies AND reach the target score to complete each level
+- **Tiers**: start with cowrie shells (1 damage/shot); earn points to unlock silver (100), gold (500), bitcoin (1500), and laser-eye Satoshi (5000)
+- **Power-up**: orange-glowing enemies grant temporary laser-eye Satoshi mode (7s or 15 shots)
+- **Skill expression**: you can choose a *lower* tier than your max-unlocked for self-imposed harder play
+- **Lives**: 3 per run; lose all = game over
+
+## Currency history
+
+Each tier shows a brief history when selected in the Character Select screen — when the currency began being used, key milestones, when it phased out, common uses, and structural limits. See [`cantillon_crush/tier_history.py`](./cantillon_crush/tier_history.py) for the full text.
+
+## Development quick-start
 
 ```bash
 # from games/cantillon-crush/
-
-# Create venv and install dependencies
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -e ".[dev]"
 
-# Run the scaffold (currently just opens a window saying "Cantillon Crush")
+# Run directly (no .app needed)
 python -m cantillon_crush
 
 # Run tests
 pytest
-```
 
-## Build a macOS .app for double-click launch
-
-```bash
-pyinstaller --windowed --name "Cantillon Crush" --onefile cantillon_crush/main.py
-# Output: dist/Cantillon Crush.app
+# Generate icon assets only
+python scripts/generate_icon.py
 ```
 
 ## Project structure
@@ -41,28 +73,27 @@ pyinstaller --windowed --name "Cantillon Crush" --onefile cantillon_crush/main.p
 ```
 cantillon-crush/
 ├── cantillon_crush/        # The game package
-│   ├── main.py             # Entry point; opens window
-│   ├── constants.py        # All tunable values (tier costs, damage, screen dims)
-│   ├── game.py             # Main game loop
-│   ├── player.py           # Player + currency-tier system
-│   ├── enemies.py          # Dollar / hyperinflation note / CBDC drone
-│   ├── bankers.py          # Caricature central-banker bosses
+│   ├── main.py             # Entry point
+│   ├── constants.py        # All tunable values
+│   ├── game.py             # State machine + main loop
+│   ├── player.py           # Player + currency-tier + power-up
+│   ├── enemies.py          # Dollar / hyperinflation / CBDC drone
+│   ├── bankers.py          # Caricature boss bankers
 │   ├── levels.py           # Level config + difficulty curve
-│   ├── profile.py          # Local profile save/load + bcrypt password
-│   └── ui.py               # Main screen, login, settings
-├── assets/
-│   ├── sprites/            # PNG sprites (placeholder for now)
-│   ├── audio/              # User-provided music + SFX
-│   └── fonts/              # Retro pixel fonts
-├── tests/                  # Pytest smoke tests
-├── pyproject.toml          # Python deps + entry point
+│   ├── profile.py          # Local profile save/load + bcrypt
+│   ├── ui.py               # UI helper stubs
+│   ├── input.py            # Key bindings
+│   ├── sprites.py          # Procedural pixel-art sprite generation
+│   └── tier_history.py     # Historical descriptions per tier
+├── scripts/
+│   ├── generate_icon.py    # Create icon.png + icon.icns
+│   └── build_and_install.sh # Full build + install to Desktop
+├── assets/                 # Generated icon + future audio/fonts
+├── tests/                  # Pytest smoke tests (22+)
+├── pyproject.toml          # Python deps
 ├── README.md               # this file
 └── LICENSE                 # MIT
 ```
-
-## Design reference
-
-See [`2026-06-16-cantillon-crush-game-concept.md`](../../2026-06-16-cantillon-crush-game-concept.md) in the repo root for the full design brief — currency-tier progression, enemy types, banker archetypes, power-up mechanics, all design decisions.
 
 ## Hardware target
 
@@ -70,17 +101,18 @@ See [`2026-06-16-cantillon-crush-game-concept.md`](../../2026-06-16-cantillon-cr
 - 2025 MacBook Air (Apple Silicon) — current target
 - Pygame CPU footprint: ~1–3% on either; no GPU stress
 
-## Roadmap (rough)
+## Reporting issues
 
-- **v0.1 (current)**: Scaffold; window opens; basic structure
-- **v0.2**: Player movement + single enemy type + first level playable
-- **v0.3**: Currency-tier progression system + tier unlocks
-- **v0.4**: 3 enemy types + first banker caricature
-- **v0.5**: Power-up + multiple bankers + level scaling
-- **v1.0**: Polish + sound integration + `.app` build + open-source release
-
-See concept brief §11 for full 5–7 day build effort estimate.
+When you find a bug or unexpected behavior:
+1. Note what you did and what happened
+2. Note what you expected
+3. If the game crashed, copy the terminal output (run `python -m cantillon_crush` from terminal to see it)
+4. Walk through it issue-by-issue with the project maintainer
 
 ## Sibling project
 
-[Sat Rocket](../../2026-06-07-sat-rocket-game-concept.md) — Lightning-earning sibling concept (parked). Same genre, different goals (Lightning sat economy vs. free arcade fun).
+[Sat Rocket](../../2026-06-07-sat-rocket-game-concept.md) — Lightning-earning sibling concept (parked). Same genre, different goals.
+
+## Design reference
+
+See [`2026-06-16-cantillon-crush-game-concept.md`](../../2026-06-16-cantillon-crush-game-concept.md) in the repo root for the full design brief.

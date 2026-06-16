@@ -1,22 +1,20 @@
-"""Enemy classes — 3 base types per design spec.
-
-DollarBill: straight-down or simple sine; 1 HP.
-HyperinflationNote: faster, zigzag; 2 HP.
-CBDCDrone: tracks player position; 3 HP.
-
-Some enemies are flagged orange_glow=True; hitting one triggers the player power-up.
-"""
+"""Enemy classes — 3 base types per design spec."""
 
 from __future__ import annotations
 
+import math
+import random
 from dataclasses import dataclass, field
 
+import pygame
+
 from cantillon_crush import constants as C
+from cantillon_crush import sprites
 
 
 @dataclass
 class Enemy:
-    """Base enemy. Subclass for behavior; use enemy_type for damage calc."""
+    """Generic enemy. Subclasses override update() for movement behavior."""
 
     x: float
     y: float
@@ -25,6 +23,8 @@ class Enemy:
     orange_glow: bool = False
     speed_modifier: float = 1.0
     points_when_killed: int = 0
+    spawn_time: float = 0.0
+    denomination: str = "$"
 
     def __post_init__(self) -> None:
         hp, speed_mod, points = C.ENEMY_CONFIG[self.enemy_type]
@@ -39,43 +39,86 @@ class Enemy:
         return self.hp <= 0
 
     def update(self, dt: float, player_x: float = 0.0) -> None:
-        """Override in subclasses for movement behavior."""
-        raise NotImplementedError
+        # Default: straight down
+        self.y += 60 * dt * self.speed_modifier
+
+    def get_rect(self) -> pygame.Rect:
+        sprite = sprites.enemy_sprite(self.enemy_type, self.denomination, self.orange_glow)
+        return sprite.get_rect(center=(int(self.x), int(self.y)))
+
+    def is_offscreen(self, screen_height: int) -> bool:
+        return self.y > screen_height + 20
+
+    def draw(self, screen: pygame.Surface) -> None:
+        sprite = sprites.enemy_sprite(self.enemy_type, self.denomination, self.orange_glow)
+        rect = sprite.get_rect(center=(int(self.x), int(self.y)))
+        screen.blit(sprite, rect)
 
 
 @dataclass
 class DollarBill(Enemy):
-    """Plain dollar bill — straight-down or simple sine."""
+    """Plain dollar bill — straight-down or sine."""
 
     enemy_type: C.EnemyType = C.EnemyType.DOLLAR_BILL
+    sine_amplitude: float = 0.0  # 0 = straight down; >0 = sine wave
+    sine_frequency: float = 2.0
+    start_x: float = 0.0
+    elapsed: float = 0.0
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        self.start_x = self.x
 
     def update(self, dt: float, player_x: float = 0.0) -> None:
-        # Straight down; level config provides patterns
-        self.y += 60 * dt * self.speed_modifier
+        self.elapsed += dt
+        self.y += 100 * dt * self.speed_modifier
+        if self.sine_amplitude > 0:
+            self.x = self.start_x + math.sin(self.elapsed * self.sine_frequency) * self.sine_amplitude
 
 
 @dataclass
 class HyperinflationNote(Enemy):
-    """Red hyperinflation note — faster fall, sometimes zigzag."""
+    """Red hyperinflation note — faster fall, zigzag."""
 
     enemy_type: C.EnemyType = C.EnemyType.HYPERINFLATION_NOTE
-    # Denomination grows with level: $100, $1,000, $1M, $1Q
-    denomination: str = "$100"
+    zigzag_direction: int = 1
+    zigzag_timer: float = 0.0
 
     def update(self, dt: float, player_x: float = 0.0) -> None:
-        self.y += 90 * dt * self.speed_modifier
-        # TODO: zigzag pattern
+        self.zigzag_timer += dt
+        if self.zigzag_timer > 0.7:
+            self.zigzag_direction *= -1
+            self.zigzag_timer = 0.0
+        self.x += 50 * dt * self.zigzag_direction * self.speed_modifier
+        self.y += 130 * dt * self.speed_modifier
 
 
 @dataclass
 class CBDCDrone(Enemy):
-    """Blue CBDC drone — tracks player position; slow homing."""
+    """Blue CBDC drone — slow homing on player."""
 
     enemy_type: C.EnemyType = C.EnemyType.CBDC_DRONE
 
     def update(self, dt: float, player_x: float = 0.0) -> None:
-        # Slow homing on player x
         delta = player_x - self.x
         if abs(delta) > 1:
-            self.x += (delta / abs(delta)) * 40 * dt * self.speed_modifier
-        self.y += 50 * dt * self.speed_modifier
+            self.x += (delta / abs(delta)) * 50 * dt * self.speed_modifier
+        self.y += 60 * dt * self.speed_modifier
+
+
+def spawn_enemy(enemy_type: C.EnemyType, x: float, y: float, *, orange_glow: bool = False,
+                denomination: str = "$") -> Enemy:
+    """Factory: create an enemy of the given type with appropriate subclass."""
+    if enemy_type == C.EnemyType.DOLLAR_BILL:
+        e = DollarBill(x=x, y=y, orange_glow=orange_glow, denomination=denomination)
+        # Random chance for sine pattern
+        if random.random() < 0.4:
+            e.sine_amplitude = 30 + random.random() * 30
+            e.sine_frequency = 1.0 + random.random() * 1.5
+        return e
+    elif enemy_type == C.EnemyType.HYPERINFLATION_NOTE:
+        return HyperinflationNote(x=x, y=y, orange_glow=orange_glow, denomination=denomination)
+    elif enemy_type == C.EnemyType.CBDC_DRONE:
+        return CBDCDrone(x=x, y=y, orange_glow=orange_glow, denomination=denomination)
+    else:
+        raise ValueError(f"Unknown enemy type: {enemy_type}")

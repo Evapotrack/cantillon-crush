@@ -131,6 +131,57 @@ BANKER_CONFIG = {
 }
 
 # ─────────────────────────────────────────────────────────────────────────────
+# Banker speech bubbles (satire — appears briefly while firing)
+# ─────────────────────────────────────────────────────────────────────────────
+
+BANKER_PHRASES: dict[BankerArchetype, tuple[str, ...]] = {
+    BankerArchetype.OLD_FED: (
+        "Inflation is transitory",
+        "Soft landing",
+        "Data-dependent",
+        "Some pain ahead",
+        "We will be patient",
+        "Anchored expectations",
+    ),
+    BankerArchetype.HYPERINFLATION_REGIME: (
+        "Print more!",
+        "Trillions incoming",
+        "What inflation?",
+        "Just one more zero",
+        "New currency soon",
+        "Foreign sanctions cause this",
+    ),
+    BankerArchetype.TECH_CBDC: (
+        "Programmable money",
+        "For your safety",
+        "Trackable convenience",
+        "Pilot program",
+        "Tax compliance simplified",
+        "Wallet limits help",
+    ),
+    BankerArchetype.HELICOPTER: (
+        "Stimulate the economy!",
+        "Helicopter money",
+        "QE Infinity",
+        "Bazooka time",
+        "Whatever it takes",
+        "Liquidity injection",
+    ),
+    BankerArchetype.GLOBALIST: (
+        "Synchronized stimulus",
+        "Trust the institutions",
+        "Bretton Woods 3",
+        "Global coordination",
+        "Reset is necessary",
+        "Public-private partnership",
+    ),
+}
+
+BANKER_SPEECH_DURATION = 2.0          # seconds the bubble stays visible
+BANKER_SPEECH_COOLDOWN = 5.0          # seconds before banker may speak again
+BANKER_SPEECH_PROBABILITY = 0.30      # 30% chance per fire-event to trigger
+
+# ─────────────────────────────────────────────────────────────────────────────
 # Levels
 # ─────────────────────────────────────────────────────────────────────────────
 
