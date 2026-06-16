@@ -25,6 +25,7 @@ class Banker:
     primary_enemy: C.EnemyType = C.EnemyType.DOLLAR_BILL
     time_since_last_shot: float = 0.0
     level_difficulty_multiplier: float = 1.0
+    firing_pause_timer: float = 0.0   # Quantum Bomb freezes the banker's fire
     # Speech bubble state
     current_speech: str = ""
     speech_time_remaining: float = 0.0
@@ -46,6 +47,8 @@ class Banker:
             self.direction = -1
             self.x = screen_width - sprites.BANKER_W // 2
         self.time_since_last_shot += dt
+        if self.firing_pause_timer > 0:
+            self.firing_pause_timer -= dt
         # Tick speech bubble down
         if self.speech_time_remaining > 0:
             self.speech_time_remaining -= dt
@@ -55,6 +58,8 @@ class Banker:
             self.speech_cooldown -= dt
 
     def try_fire(self) -> bool:
+        if self.firing_pause_timer > 0:  # frozen by a Quantum Bomb
+            return False
         cooldown = 1.0 / (self.fire_rate * self.level_difficulty_multiplier) if self.fire_rate > 0 else float("inf")
         if self.time_since_last_shot >= cooldown:
             self.time_since_last_shot = 0

@@ -53,6 +53,8 @@ class Player:
     selected_tier: C.Tier = C.Tier.SEASHELLS    # currently equipped (may be lower)
     balance: int = 0                            # coins of permanent_tier toward next unlock
     run_coins: int = 0                          # coins earned this run (banked at level end)
+    energy_total: int = 0                       # lifetime Energy points (for skins)
+    skin: str = ""                              # equipped cosmetic skin key ("" = tier sprite)
     lives: int = field(default_factory=lambda: C.PLAYER_START_LIVES)
     powerup_active: bool = False
     powerup_time_remaining: float = 0.0
@@ -152,21 +154,29 @@ class Player:
         """Earn coins of the current currency this run (banked at level end)."""
         self.run_coins += amount
 
-    def bank_run(self, bonus: int = 0) -> C.Tier | None:
-        """Bank this run's coins (+bonus) into balance; unlock next tier if affordable.
+    def bank_run(self, bonus: int = 0) -> tuple[C.Tier | None, list[str]]:
+        """Bank this run's coins (+bonus). Returns (unlocked_tier, newly_unlocked_skins).
 
-        Returns the newly-unlocked tier, or None. Unlocking spends the balance
-        (you start earning the new currency from zero).
+        Coins feed two meters: the spendable tier-ladder balance (spent to unlock
+        the next currency) and the monotonic Energy total (unlocks skins).
         """
-        self.balance += self.run_coins + bonus
+        earned = self.run_coins + bonus
         self.run_coins = 0
+        before_energy = self.energy_total
+        self.energy_total += earned
+        self.balance += earned
+
+        unlocked_tier: C.Tier | None = None
         nxt = self.next_unlock_tier()
         cost = self.next_unlock_cost()
         if nxt is not None and cost is not None and self.balance >= cost:
             self.permanent_tier = nxt
             self.balance = 0
-            return nxt
-        return None
+            unlocked_tier = nxt
+
+        before_skins = set(C.unlocked_skins(before_energy))
+        newly_skins = [k for k in C.unlocked_skins(self.energy_total) if k not in before_skins]
+        return unlocked_tier, newly_skins
 
     # ─── Power-up ────────────────────────────────────────────────────────
 
@@ -189,6 +199,11 @@ class Player:
     def draw(self, screen: pygame.Surface) -> None:
         if self.invuln_time > 0 and int(self.invuln_time * 10) % 2 == 0:
             return
-        sprite = sprites.player_sprite(self.effective_tier, powerup=self.powerup_active)
+        if self.powerup_active:
+            sprite = sprites.player_sprite(C.Tier.SATOSHI_LASER, powerup=True)
+        elif self.skin:
+            sprite = sprites.skin_sprite(self.skin)
+        else:
+            sprite = sprites.player_sprite(self.effective_tier)
         rect = sprite.get_rect(center=(int(self.x), int(self.y)))
         screen.blit(sprite, rect)

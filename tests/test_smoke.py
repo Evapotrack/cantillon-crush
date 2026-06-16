@@ -85,8 +85,8 @@ def test_earning_is_banked_at_level_end_not_mid_run() -> None:
     p.add_run_coins(45)
     # Not unlocked mid-run
     assert p.permanent_tier == C.Tier.SEASHELLS
-    unlocked = p.bank_run()
-    assert unlocked == C.Tier.SILVER
+    tier, _skins = p.bank_run()
+    assert tier == C.Tier.SILVER
     assert p.permanent_tier == C.Tier.SILVER
     assert p.balance == 0  # spent on the unlock
 
@@ -94,8 +94,8 @@ def test_earning_is_banked_at_level_end_not_mid_run() -> None:
 def test_completion_bonus_counts() -> None:
     p = Player()
     p.add_run_coins(40)
-    unlocked = p.bank_run(bonus=5)  # 45 total == silver cost
-    assert unlocked == C.Tier.SILVER
+    tier, _skins = p.bank_run(bonus=5)  # 45 total == silver cost
+    assert tier == C.Tier.SILVER
 
 
 def test_sequential_unlocks_one_per_level() -> None:
@@ -103,13 +103,13 @@ def test_sequential_unlocks_one_per_level() -> None:
     p = Player()
     # Earn way more than silver cost in one run
     p.add_run_coins(1000)
-    first = p.bank_run()
+    first, _ = p.bank_run()
     assert first == C.Tier.SILVER
     assert p.permanent_tier == C.Tier.SILVER
     assert p.balance == 0  # excess not carried across currencies
     # Next run earns silver toward gold
     p.add_run_coins(55)
-    second = p.bank_run()
+    second, _ = p.bank_run()
     assert second == C.Tier.GOLD
 
 
@@ -130,7 +130,27 @@ def test_max_tier_has_no_next_unlock() -> None:
     p.permanent_tier = C.Tier.SATOSHI_LASER
     assert p.next_unlock_tier() is None
     assert p.next_unlock_cost() is None
-    assert p.bank_run(100) is None
+    tier, _skins = p.bank_run(100)
+    assert tier is None
+
+
+def test_energy_accumulates_and_unlocks_skins() -> None:
+    p = Player()
+    p.add_run_coins(30)
+    tier, skins = p.bank_run()
+    assert p.energy_total == 30
+    assert "pirate" in skins  # pirate costs 25
+
+
+def test_mewtwo_requires_all_others() -> None:
+    assert C.MEWTWO_KEY not in C.unlocked_skins(2999)
+    # at the top threshold every cheaper skin is already unlocked -> mewtwo too
+    assert C.MEWTWO_KEY in C.unlocked_skins(3000)
+    assert len(C.unlocked_skins(3000)) == len(C.SKINS)
+
+
+def test_skin_count_is_twelve() -> None:
+    assert len(C.SKINS) == 12
 
 
 def test_powerup_overrides_damage() -> None:

@@ -37,7 +37,9 @@ class GameState(Enum):
     CREATE_PASSWORD = "create_password"
     MAIN_MENU = "main_menu"
     CHARACTER_SELECT = "character_select"
+    SKIN_SELECT = "skin_select"
     LEVEL_SELECT = "level_select"
+    INFO = "info"
     LEVEL_PLAYING = "level_playing"
     LEVEL_COMPLETE = "level_complete"
     GAME_OVER = "game_over"
@@ -50,6 +52,8 @@ ENEMY_SPAWN_INTERVAL_BASE = 1.4
 class Level:
     level_number: int
     banker: Banker
+    theme_name: str = ""
+    theme_key: str = ""
     enemies: list = field(default_factory=list)
     player_projectiles: list = field(default_factory=list)
     coins_earned: int = 0
@@ -67,6 +71,8 @@ class GameEngine:
         self.player: Player | None = None
         self.current_level: Level | None = None
         self.pending_unlock: C.Tier | None = None
+        self.pending_skins: list = []
+        self.skin_cursor: int = 0
         self.title_elapsed: float = 0.0
         self.message: str = ""
         self.message_timer: float = 0.0
@@ -94,6 +100,8 @@ class GameEngine:
         assert self.profile is not None
         self.player = Player()
         self.player.balance = self.profile.balance
+        self.player.energy_total = self.profile.energy_total
+        self.player.skin = self.profile.selected_skin
         for tier in C.Tier:
             if tier.value == self.profile.permanent_tier:
                 self.player.permanent_tier = tier
@@ -104,6 +112,8 @@ class GameEngine:
         if self.profile is None or self.player is None:
             return
         self.profile.balance = self.player.balance
+        self.profile.energy_total = self.player.energy_total
+        self.profile.selected_skin = self.player.skin
         self.profile.permanent_tier = self.player.permanent_tier.value
         self.profile.selected_tier = self.player.selected_tier.value
         self.profile.save()
@@ -120,12 +130,17 @@ class GameEngine:
     def start_level(self, level_number: int) -> None:
         assert self.player is not None
         lc = get_level(level_number)
-        banker = Banker(archetype=lc.banker_archetype, x=C.BASE_WIDTH / 2)
+        theme_name, theme_key = C.level_theme(level_number)
+        archetype = lc.banker_archetype
+        if theme_key in C.MODERN_BANKER_KEYS:
+            archetype = C.BankerArchetype.TECH_CBDC
+        banker = Banker(archetype=archetype, x=C.BASE_WIDTH / 2)
         banker.level_difficulty_multiplier = 1.0 + 0.05 * (level_number - 1)
         spawn_interval = max(0.4, ENEMY_SPAWN_INTERVAL_BASE - (level_number - 1) * 0.05)
         enemies_to_spawn = int(15 + level_number * 2)
         self.current_level = Level(
             level_number=level_number, banker=banker,
+            theme_name=theme_name, theme_key=theme_key,
             spawn_interval=spawn_interval, enemies_remaining_to_spawn=enemies_to_spawn,
         )
         self.player.x = C.BASE_WIDTH / 2
@@ -136,6 +151,7 @@ class GameEngine:
         self.player.powerup_active = False
         self.pending_unlock = None
         self._save_profile()  # auto-save when a level is selected/started
+        self.show_message(f"Level {level_number}: {theme_name}", 2.2)
         self._to(GameState.LEVEL_PLAYING)
 
     # ─── events ──────────────────────────────────────────────────────────
@@ -208,6 +224,10 @@ class GameEngine:
                 self._to(GameState.LEVEL_SELECT)
             elif key == pygame.K_2:
                 self._to(GameState.CHARACTER_SELECT)
+            elif key == pygame.K_3:
+                self._to(GameState.SKIN_SELECT)
+            elif key == pygame.K_4:
+                self._to(GameState.INFO)
             elif key == pygame.K_l:
                 # log out
                 self._save_profile()
@@ -228,6 +248,14 @@ class GameEngine:
                 self.level_cursor = max(1, self.level_cursor - 1)          # toward older (bottom)
             elif key in (KEY_FIRE, pygame.K_RETURN):
                 self.start_level(self.level_cursor)
+            return True
+
+        if s == GameState.SKIN_SELECT:
+            self._handle_skin_select_key(key)
+            return True
+
+        if s == GameState.INFO:
+            self._to(GameState.MAIN_MENU)  # any key returns
             return True
 
         if s == GameState.CHARACTER_SELECT:
@@ -304,6 +332,42 @@ class GameEngine:
             self.login_error = str(e)
             self.input_buffer = ""
 
+    SKIN_COLS = 4
+
+    def _handle_skin_select_key(self, key: int) -> None:
+        assert self.profile is not None and self.player is not None
+        n = len(C.SKINS)
+        if key == KEY_ESCAPE:
+            self._to(GameState.MAIN_MENU)
+            return
+        if key in (KEY_LEFT, pygame.K_a):
+            self.skin_cursor = (self.skin_cursor - 1) % n
+        elif key in (KEY_RIGHT, pygame.K_d):
+            self.skin_cursor = (self.skin_cursor + 1) % n
+        elif key == pygame.K_UP:
+            self.skin_cursor = (self.skin_cursor - self.SKIN_COLS) % n
+        elif key == pygame.K_DOWN:
+            self.skin_cursor = (self.skin_cursor + self.SKIN_COLS) % n
+        elif key == pygame.K_BACKSPACE:
+            # revert to default (tier sprite)
+            self.player.skin = ""
+            self.profile.selected_skin = ""
+            self._save_profile()
+            self.show_message("Default skin", 1.2)
+        elif key in (KEY_FIRE, pygame.K_RETURN):
+            skin_key = C.SKIN_KEYS[self.skin_cursor]
+            if skin_key in self.profile.get_unlocked_skins():
+                self.player.skin = skin_key
+                self.profile.selected_skin = skin_key
+                self._save_profile()
+                self.show_message("Skin Saved", 1.5)
+            else:
+                cost = C.SKIN_COST[skin_key]
+                if skin_key == C.MEWTWO_KEY:
+                    self.show_message("Unlock all other skins first", 2.0)
+                else:
+                    self.show_message(f"Locked - need {cost} Energy", 2.0)
+
     def _handle_character_select_key(self, key: int) -> None:
         tier_keys = {
             pygame.K_1: C.Tier.SEASHELLS, pygame.K_2: C.Tier.SILVER,
@@ -349,10 +413,13 @@ class GameEngine:
         elif self.state == GameState.LEVEL_PLAYING:
             self._update_level(dt)
 
-    def _roll_glow(self, level: int) -> bool:
-        if level < C.POWERUP_MIN_LEVEL:
-            return False
-        return random.random() < C.POWERUP_GLOW_PROBABILITY
+    def _roll_specials(self, level: int) -> tuple[bool, bool]:
+        """Return (orange_glow, quantum_bomb). Quantum is rarest; mutually exclusive."""
+        if level >= C.QUANTUM_MIN_LEVEL and random.random() < C.QUANTUM_PROBABILITY:
+            return (False, True)
+        if level >= C.POWERUP_MIN_LEVEL and random.random() < C.POWERUP_GLOW_PROBABILITY:
+            return (True, False)
+        return (False, False)
 
     def _denomination_for(self, level: int, etype: C.EnemyType) -> str:
         if etype != C.EnemyType.HYPERINFLATION_NOTE:
@@ -367,9 +434,10 @@ class GameEngine:
         lvl.banker.update(dt, C.BASE_WIDTH)
 
         if lvl.banker.try_fire():
-            etype = lvl.banker.pick_enemy_type()
+            etype = random.choice(C.level_enemy_pool(lvl.level_number))
+            glow, quantum = self._roll_specials(lvl.level_number)
             e = spawn_enemy(etype, x=lvl.banker.x, y=lvl.banker.y + 30,
-                          orange_glow=self._roll_glow(lvl.level_number),
+                          orange_glow=glow, quantum_bomb=quantum,
                           denomination=self._denomination_for(lvl.level_number, etype))
             lvl.enemies.append(e)
             lvl.enemies_remaining_to_spawn = max(0, lvl.enemies_remaining_to_spawn - 1)
@@ -377,9 +445,10 @@ class GameEngine:
         lvl.spawn_timer += dt
         if lvl.spawn_timer >= lvl.spawn_interval and lvl.enemies_remaining_to_spawn > 0:
             lvl.spawn_timer = 0
-            etype = lvl.banker.pick_enemy_type()
+            etype = random.choice(C.level_enemy_pool(lvl.level_number))
+            glow, quantum = self._roll_specials(lvl.level_number)
             e = spawn_enemy(etype, x=random.uniform(40, C.BASE_WIDTH - 40), y=10,
-                          orange_glow=self._roll_glow(lvl.level_number),
+                          orange_glow=glow, quantum_bomb=quantum,
                           denomination=self._denomination_for(lvl.level_number, etype))
             lvl.enemies.append(e)
             lvl.enemies_remaining_to_spawn = max(0, lvl.enemies_remaining_to_spawn - 1)
@@ -410,7 +479,12 @@ class GameEngine:
             for enemy in lvl.enemies[:]:
                 if enemy.get_rect().colliderect(proj_rect):
                     killed = enemy.take_damage(self.player.damage_per_shot)
-                    if enemy.orange_glow and killed:
+                    if killed and enemy.quantum_bomb:
+                        self._detonate_quantum(lvl)
+                        if proj in lvl.player_projectiles:
+                            lvl.player_projectiles.remove(proj)
+                        break
+                    if killed and enemy.orange_glow:
                         self.player.activate_powerup()
                         self.show_message("ORANGE LASER!", 1.5)
                     if killed:
@@ -423,6 +497,15 @@ class GameEngine:
                         if proj in lvl.player_projectiles:
                             lvl.player_projectiles.remove(proj)
                         break
+
+    def _detonate_quantum(self, lvl) -> None:
+        """Quantum Bomb: clear every enemy on screen (each counts) + freeze banker fire."""
+        for _e in lvl.enemies:
+            lvl.coins_earned += 1
+            self.player.add_run_coins(1)
+        lvl.enemies.clear()
+        lvl.banker.firing_pause_timer = C.QUANTUM_PAUSE_SECONDS
+        self.show_message("QUANTUM BOMB!", 1.8)
 
     def _handle_player_enemy_collisions(self) -> None:
         assert self.current_level is not None and self.player is not None
@@ -438,16 +521,18 @@ class GameEngine:
 
     def _complete_level(self) -> None:
         assert self.current_level is not None and self.profile is not None
-        self.pending_unlock = self.player.bank_run(C.LEVEL_COMPLETE_BONUS_COINS)
+        self.pending_unlock, self.pending_skins = self.player.bank_run(C.LEVEL_COMPLETE_BONUS_COINS)
         if self.pending_unlock is not None:
             self.show_message("Currency Unlocked", 1.8)
+        elif self.pending_skins:
+            self.show_message("Skin Unlocked", 1.8)
         if self.current_level.level_number > self.profile.highest_level_completed:
             self.profile.highest_level_completed = self.current_level.level_number
         self._save_profile()
         self._to(GameState.LEVEL_COMPLETE)
 
     def _game_over(self) -> None:
-        self.pending_unlock = self.player.bank_run(0)
+        self.pending_unlock, self.pending_skins = self.player.bank_run(0)
         self._save_profile()
         self._to(GameState.GAME_OVER)
 
@@ -463,7 +548,9 @@ class GameEngine:
             GameState.CREATE_PASSWORD: self._draw_create_password,
             GameState.MAIN_MENU: self._draw_main_menu,
             GameState.CHARACTER_SELECT: self._draw_character_select,
+            GameState.SKIN_SELECT: self._draw_skin_select,
             GameState.LEVEL_SELECT: self._draw_level_select,
+            GameState.INFO: self._draw_info,
             GameState.LEVEL_PLAYING: self._draw_level,
             GameState.LEVEL_COMPLETE: self._draw_level_complete,
             GameState.GAME_OVER: self._draw_game_over,
@@ -554,11 +641,94 @@ class GameEngine:
         info = f"Player: {self.profile.username}    Next level: {self.profile.highest_level_completed + 1}"
         self._center(self.font_small.render(info, True, C.WHITE), sh // 4 + 56)
         self._center(self.font_small.render(prog, True, C.GOLD_YELLOW), sh // 4 + 82)
-        y = sh // 2
-        for text in ("[1] Select Level", "[2] Currency", "[L] Log out", "[Q] Quit"):
+        self._center(self.font_small.render(f"Energy: {self.player.energy_total}", True, (120, 220, 160)), sh // 4 + 106)
+        y = sh // 2 - 10
+        for text in ("[1] Select Level", "[2] Currency", "[3] Skins", "[4] Guide", "[L] Log out", "[Q] Quit"):
             self._center(self.font_med.render(text, True, C.WHITE), y)
-            y += 46
-        self._center(self.font_small.render(f"Equipped: {C.CURRENCY_NAME[self.player.selected_tier]}", True, (200, 200, 100)), sh - 50)
+            y += 40
+        skin_label = C.SKIN_NAME[self.player.skin] if self.player.skin else "default"
+        self._center(self.font_small.render(
+            f"Currency: {C.CURRENCY_NAME[self.player.selected_tier]}    Skin: {skin_label}",
+            True, (200, 200, 100)), sh - 40)
+
+    def _draw_skin_select(self) -> None:
+        sw, sh = self.screen.get_size()
+        self._center(self.font_med.render("Skins", True, C.BITCOIN_ORANGE), 32)
+        assert self.profile is not None and self.player is not None
+        self._center(self.font_small.render(
+            f"Energy: {self.player.energy_total}    [arrows] move  [Space] equip  [Backspace] default  [Esc] back",
+            True, (180, 180, 180)), 60)
+        unlocked = self.profile.get_unlocked_skins()
+        cols = self.SKIN_COLS
+        n = len(C.SKINS)
+        card_w, card_h = 150, 120
+        gap = 16
+        rows = (n + cols - 1) // cols
+        grid_w = cols * card_w + (cols - 1) * gap
+        start_x = (sw - grid_w) // 2
+        start_y = 90
+        for i, (key, name, cost) in enumerate(C.SKINS):
+            r, c = divmod(i, cols)
+            x = start_x + c * (card_w + gap)
+            y = start_y + r * (card_h + gap)
+            is_cursor = (i == self.skin_cursor)
+            is_unlocked = key in unlocked
+            is_equipped = (self.player.skin == key)
+            border = C.BITCOIN_ORANGE if is_cursor else (C.GOLD_YELLOW if is_equipped else (C.WHITE if is_unlocked else (90, 90, 90)))
+            pygame.draw.rect(self.screen, (30, 30, 38), (x, y, card_w, card_h))
+            pygame.draw.rect(self.screen, border, (x, y, card_w, card_h), 3 if is_cursor else 1)
+            ccx = x + card_w // 2
+            if is_unlocked:
+                spr = pygame.transform.scale(sprites.skin_sprite(key), (56, 56))
+                self.screen.blit(spr, spr.get_rect(center=(ccx, y + 40)))
+                nm = self.font_small.render(name + (" *" if is_equipped else ""), True, C.WHITE)
+                self.screen.blit(nm, nm.get_rect(center=(ccx, y + 84)))
+            else:
+                ov = pygame.Surface((card_w - 4, card_h - 4), pygame.SRCALPHA)
+                ov.fill((0, 0, 0, 205))
+                self.screen.blit(ov, (x + 2, y + 2))
+                lk = self.font_small.render("LOCKED", True, (200, 80, 80))
+                self.screen.blit(lk, lk.get_rect(center=(ccx, y + 36)))
+                req = "all skins" if key == C.MEWTWO_KEY else f"{cost} Energy"
+                creq = self.font_small.render(req, True, (200, 200, 200))
+                self.screen.blit(creq, creq.get_rect(center=(ccx, y + 64)))
+
+        # Description of focused skin
+        fkey, fname, _ = C.SKINS[self.skin_cursor]
+        desc = C.SKIN_DESC.get(fkey, "")
+        self._center(self.font_med.render(fname, True, C.BITCOIN_ORANGE), sh - 70)
+        self._wrap_text(desc, 60, sh - 48, sw - 120, (210, 210, 210), center_x=sw // 2)
+
+    def _draw_info(self) -> None:
+        sw, sh = self.screen.get_size()
+        self._center(self.font_big.render("Field Guide", True, C.BITCOIN_ORANGE), 44)
+
+        # (sprite-getter, name, description, color)
+        def enemy_icon(et, glow=False, quantum=False):
+            return pygame.transform.scale(sprites.enemy_sprite(et, "$", glow, quantum), (40, 40))
+
+        rows = [
+            (enemy_icon(C.EnemyType.DOLLAR_BILL), "Evil Fiat",
+             "Basic dollar. 1 hit. The bread-and-butter foe.", C.WHITE),
+            (enemy_icon(C.EnemyType.HYPERINFLATION_NOTE), "Hyperinflation Note",
+             "Red, fast, zigzags. 2 hits. Denomination grows each era.", (230, 120, 120)),
+            (enemy_icon(C.EnemyType.STABLECOIN), "Stablecoin",
+             "Teal pegged token. 2 hits. Fought in the Bitcoin era.", (90, 210, 200)),
+            (enemy_icon(C.EnemyType.CBDC_DRONE), "CBDC Drone",
+             "Homes in on you. 3 hits. Fought in the laser-eyes era.", (120, 170, 240)),
+            (enemy_icon(C.EnemyType.DOLLAR_BILL, glow=True), "Orange Laser (rare)",
+             "Glowing dollar. Shoot it for a 7s orange insta-kill laser.", C.BITCOIN_ORANGE),
+            (enemy_icon(C.EnemyType.DOLLAR_BILL, quantum=True), "Quantum Bomb (very rare)",
+             "Purple atom dollar. Clears the screen + freezes the banker 3s.", (200, 150, 255)),
+        ]
+        y = 110
+        for icon, name, desc, color in rows:
+            self.screen.blit(icon, (sw // 2 - 320, y))
+            self.screen.blit(self.font_med.render(name, True, color), (sw // 2 - 270, y - 4))
+            self.screen.blit(self.font_small.render(desc, True, (200, 200, 200)), (sw // 2 - 270, y + 24))
+            y += 70
+
+        self._center(self.font_small.render("Press any key to return", True, (170, 170, 170)), sh - 40)
 
     def _draw_level_select(self) -> None:
         sw, sh = self.screen.get_size()
@@ -579,18 +749,22 @@ class GameEngine:
         if start > 0:
             self._center(self.font_small.render("^ newer", True, (140, 140, 140)), sh // 8 + 80)
         y = sh // 8 + 110
+        row_w = 560
         for n in shown:
             is_cursor = (n == self.level_cursor)
             is_newest = (n == max_level)
-            label = f"Level {n}" + ("   (newest)" if is_newest else "")
+            tname, tkey = C.level_theme(n)
+            suffix = "  (newest)" if is_newest else ""
+            label = f"Lv {n}: {tname}{suffix}"
             color = C.BITCOIN_ORANGE if is_cursor else (C.GOLD_YELLOW if is_newest else C.WHITE)
-            surf = self.font_med.render(label, True, color)
-            rect = surf.get_rect(center=(sw // 2, y))
             if is_cursor:
-                pygame.draw.rect(self.screen, (70, 55, 20), (rect.x - 18, rect.y - 5, rect.width + 36, rect.height + 10))
-                pygame.draw.rect(self.screen, C.BITCOIN_ORANGE, (rect.x - 18, rect.y - 5, rect.width + 36, rect.height + 10), 2)
-            self.screen.blit(surf, rect)
-            y += 42
+                pygame.draw.rect(self.screen, (70, 55, 20), (sw // 2 - row_w // 2, y - 20, row_w, 40))
+                pygame.draw.rect(self.screen, C.BITCOIN_ORANGE, (sw // 2 - row_w // 2, y - 20, row_w, 40), 2)
+            emblem = sprites.level_emblem(tkey, 32)
+            self.screen.blit(emblem, emblem.get_rect(center=(sw // 2 - row_w // 2 + 26, y)))
+            surf = self.font_med.render(label, True, color)
+            self.screen.blit(surf, surf.get_rect(midleft=(sw // 2 - row_w // 2 + 56, y)))
+            y += 44
         if start + visible < len(levels_desc):
             self._center(self.font_small.render("v older", True, (140, 140, 140)), y + 4)
 
@@ -701,6 +875,8 @@ class GameEngine:
         self.screen.blit(ps, (sw // 2 - ps.get_width() // 2, 10))
         lvls = self.font_small.render(f"Level {lvl.level_number}", True, (180, 180, 180))
         self.screen.blit(lvls, (sw - lvls.get_width() - 10, 10))
+        tname = self.font_small.render(lvl.theme_name, True, (150, 150, 160))
+        self.screen.blit(tname, (sw - tname.get_width() - 10, 32))
         eq = self.font_small.render(f"Firing: {C.CURRENCY_NAME[self.player.selected_tier]}", True, (200, 200, 100))
         self.screen.blit(eq, (10, 34))
         if self.player.powerup_active:

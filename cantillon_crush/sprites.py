@@ -201,13 +201,26 @@ def projectile_sprite(tier: C.Tier, powerup: bool = False) -> pygame.Surface:
 # ─────────────────────────────────────────────────────────────────────────────
 
 
-def enemy_sprite(enemy_type: C.EnemyType, denomination: str = "$", orange_glow: bool = False) -> pygame.Surface:
-    """Return enemy sprite. Orange-glow variant for power-up triggers."""
-    key = f"enemy_{enemy_type.value}_{denomination}_{orange_glow}"
+def enemy_sprite(enemy_type: C.EnemyType, denomination: str = "$",
+                 orange_glow: bool = False, quantum_bomb: bool = False) -> pygame.Surface:
+    """Return enemy sprite. Orange-glow = power-up; quantum_bomb = screen-clear special."""
+    key = f"enemy_{enemy_type.value}_{denomination}_{orange_glow}_{quantum_bomb}"
     if key in _SPRITE_CACHE:
         return _SPRITE_CACHE[key]
 
     surf = _new_surface(ENEMY_W, ENEMY_H)
+
+    # Quantum Bomb overrides the normal look: a glowing purple atom dollar
+    if quantum_bomb:
+        cx2, cy2 = ENEMY_W // 2, ENEMY_H // 2
+        pygame.draw.circle(surf, (150, 70, 220), (cx2, cy2), ENEMY_W // 2 - 1)
+        pygame.draw.circle(surf, (210, 160, 255), (cx2, cy2), ENEMY_W // 2 - 1, 2)
+        # electron orbits
+        pygame.draw.ellipse(surf, (230, 200, 255), (2, cy2 - 5, ENEMY_W - 4, 10), 1)
+        pygame.draw.ellipse(surf, (230, 200, 255), (cx2 - 5, 2, 10, ENEMY_H - 4), 1)
+        _draw_letter(surf, "$", C.WHITE, (cx2, cy2), size=12)
+        _SPRITE_CACHE[key] = surf
+        return surf
 
     if enemy_type == C.EnemyType.DOLLAR_BILL:
         # Dark green rectangle with $
@@ -222,6 +235,13 @@ def enemy_sprite(enemy_type: C.EnemyType, denomination: str = "$", orange_glow: 
         pygame.draw.rect(surf, body_color, (0, 2, ENEMY_W, ENEMY_H - 4))
         pygame.draw.rect(surf, (120, 20, 20), (0, 2, ENEMY_W, ENEMY_H - 4), 1)
         _draw_letter(surf, denomination[:3], C.WHITE, (ENEMY_W // 2, ENEMY_H // 2), size=8)
+
+    elif enemy_type == C.EnemyType.STABLECOIN:
+        # Teal pegged token with $1 (USDT-style)
+        body_color = C.BITCOIN_ORANGE if orange_glow else (38, 160, 148)
+        pygame.draw.circle(surf, body_color, (ENEMY_W // 2, ENEMY_H // 2), ENEMY_W // 2 - 2)
+        pygame.draw.circle(surf, (18, 110, 100), (ENEMY_W // 2, ENEMY_H // 2), ENEMY_W // 2 - 2, 2)
+        _draw_letter(surf, "$1", C.WHITE, (ENEMY_W // 2, ENEMY_H // 2), size=12)
 
     elif enemy_type == C.EnemyType.CBDC_DRONE:
         # Blue diamond shape with circuit-pattern accent
@@ -380,6 +400,205 @@ def speech_bubble(text: str, font: pygame.font.Font) -> pygame.Surface:
 
     # Text
     surf.blit(text_surf, (padding, padding))
+    return surf
+
+
+def level_emblem(key: str, size: int = 40) -> pygame.Surface:
+    """Return a simple illustrative emblem for a money-history era."""
+    cache_key = f"emblem_{key}_{size}"
+    if cache_key in _SPRITE_CACHE:
+        return _SPRITE_CACHE[cache_key]
+
+    s = size
+    surf = _new_surface(s, s)
+    cx = cy = s // 2
+
+    def f(v):  # fraction of size -> int
+        return int(v * s)
+
+    if key == "barter":  # cow head
+        pygame.draw.circle(surf, (150, 110, 75), (cx, cy + f(0.05)), f(0.30))
+        pygame.draw.polygon(surf, (235, 220, 200), [(cx - f(0.30), cy - f(0.18)), (cx - f(0.10), cy - f(0.05)), (cx - f(0.34), cy - f(0.34))])
+        pygame.draw.polygon(surf, (235, 220, 200), [(cx + f(0.30), cy - f(0.18)), (cx + f(0.10), cy - f(0.05)), (cx + f(0.34), cy - f(0.34))])
+        pygame.draw.circle(surf, (20, 20, 20), (cx - f(0.10), cy), f(0.04))
+        pygame.draw.circle(surf, (20, 20, 20), (cx + f(0.10), cy), f(0.04))
+    elif key == "shells":  # cowrie
+        pygame.draw.ellipse(surf, (248, 236, 205), (f(0.22), f(0.12), f(0.56), f(0.76)))
+        pygame.draw.line(surf, (110, 85, 60), (cx, f(0.22)), (cx, f(0.78)), 2)
+    elif key == "coins":  # stacked coin
+        pygame.draw.circle(surf, C.GOLD_YELLOW, (cx, cy), f(0.32))
+        pygame.draw.circle(surf, (200, 160, 30), (cx, cy), f(0.32), 2)
+        _draw_letter(surf, "*", (120, 90, 10), (cx, cy), size=f(0.4))
+    elif key == "rome":  # column
+        pygame.draw.rect(surf, (210, 205, 190), (cx - f(0.10), f(0.20), f(0.20), f(0.56)))
+        pygame.draw.rect(surf, (230, 225, 210), (cx - f(0.20), f(0.14), f(0.40), f(0.08)))
+        pygame.draw.rect(surf, (230, 225, 210), (cx - f(0.20), f(0.74), f(0.40), f(0.08)))
+    elif key == "paper":  # banknote with lines
+        pygame.draw.rect(surf, (70, 130, 80), (f(0.16), f(0.30), f(0.68), f(0.40)))
+        pygame.draw.rect(surf, (40, 90, 50), (f(0.16), f(0.30), f(0.68), f(0.40)), 2)
+        for i in range(3):
+            pygame.draw.line(surf, (200, 230, 200), (f(0.24), f(0.40) + i * f(0.08)), (f(0.76), f(0.40) + i * f(0.08)), 1)
+    elif key == "goldbar":  # gold ingot trapezoid
+        pygame.draw.polygon(surf, C.GOLD_YELLOW, [(f(0.22), f(0.62)), (f(0.78), f(0.62)), (f(0.70), f(0.40)), (f(0.30), f(0.40))])
+        pygame.draw.polygon(surf, (200, 160, 30), [(f(0.22), f(0.62)), (f(0.78), f(0.62)), (f(0.70), f(0.40)), (f(0.30), f(0.40))], 2)
+    elif key == "banknote":  # bill with $
+        pygame.draw.rect(surf, (60, 120, 70), (f(0.14), f(0.28), f(0.72), f(0.44)))
+        pygame.draw.rect(surf, (30, 80, 40), (f(0.14), f(0.28), f(0.72), f(0.44)), 2)
+        _draw_letter(surf, "$", C.WHITE, (cx, cy), size=f(0.34))
+    elif key == "fed":  # bank building
+        pygame.draw.polygon(surf, (220, 220, 210), [(cx, f(0.16)), (f(0.16), f(0.36)), (f(0.84), f(0.36))])
+        pygame.draw.rect(surf, (200, 200, 190), (f(0.16), f(0.36), f(0.68), f(0.10)))
+        for i in range(4):
+            x = f(0.22) + i * f(0.18)
+            pygame.draw.rect(surf, (210, 210, 200), (x, f(0.46), f(0.06), f(0.28)))
+        pygame.draw.rect(surf, (200, 200, 190), (f(0.16), f(0.74), f(0.68), f(0.08)))
+    elif key == "globe":  # bretton woods - globe + $
+        pygame.draw.circle(surf, (50, 100, 180), (cx, cy), f(0.32))
+        pygame.draw.ellipse(surf, (180, 210, 240), (cx - f(0.32), cy - f(0.12), f(0.64), f(0.24)), 1)
+        pygame.draw.line(surf, (180, 210, 240), (cx, cy - f(0.32)), (cx, cy + f(0.32)), 1)
+        _draw_letter(surf, "$", C.WHITE, (cx, cy), size=f(0.28))
+    elif key == "brokenlink":  # nixon shock - broken chain
+        pygame.draw.arc(surf, C.GOLD_YELLOW, (f(0.18), f(0.30), f(0.34), f(0.40)), -1.2, 2.0, 4)
+        pygame.draw.arc(surf, C.GOLD_YELLOW, (f(0.48), f(0.30), f(0.34), f(0.40)), 2.0, 5.4, 4)
+        pygame.draw.line(surf, (220, 60, 60), (cx, f(0.22)), (cx, f(0.78)), 2)
+    elif key == "monitor":  # digital banking
+        pygame.draw.rect(surf, (40, 40, 50), (f(0.16), f(0.22), f(0.68), f(0.46)))
+        pygame.draw.rect(surf, (60, 200, 120), (f(0.20), f(0.26), f(0.60), f(0.38)), 1)
+        _draw_letter(surf, "10", (60, 200, 120), (cx, f(0.45)), size=f(0.22))
+        pygame.draw.rect(surf, (90, 90, 100), (cx - f(0.10), f(0.68), f(0.20), f(0.10)))
+    elif key == "crash":  # 2008 - red down arrow
+        pygame.draw.line(surf, (220, 60, 60), (f(0.24), f(0.24)), (cx, f(0.72)), 4)
+        pygame.draw.polygon(surf, (220, 60, 60), [(cx, f(0.80)), (cx - f(0.12), f(0.60)), (cx + f(0.12), f(0.60))])
+        pygame.draw.line(surf, (180, 40, 40), (cx, f(0.30)), (f(0.78), f(0.50)), 4)
+    elif key == "bitcoin":  # genesis - orange B coin
+        pygame.draw.circle(surf, C.BITCOIN_ORANGE, (cx, cy), f(0.32))
+        _draw_letter(surf, "B", C.WHITE, (cx, cy), size=f(0.4))
+    elif key == "chartup":  # ETF era - green up chart
+        pts = [(f(0.18), f(0.70)), (f(0.38), f(0.52)), (f(0.54), f(0.60)), (f(0.82), f(0.28))]
+        pygame.draw.lines(surf, (60, 200, 120), False, pts, 3)
+        pygame.draw.polygon(surf, (60, 200, 120), [(f(0.82), f(0.28)), (f(0.70), f(0.30)), (f(0.78), f(0.40))])
+    elif key == "hyperinflation":  # fiat endgame - bill + many zeros
+        pygame.draw.rect(surf, (90, 60, 60), (f(0.12), f(0.30), f(0.76), f(0.40)))
+        pygame.draw.rect(surf, (200, 60, 60), (f(0.12), f(0.30), f(0.76), f(0.40)), 2)
+        _draw_letter(surf, "1B", (230, 180, 180), (cx, cy), size=f(0.26))
+    elif key == "eye":  # CBDC - surveillance eye
+        pygame.draw.ellipse(surf, (230, 230, 235), (f(0.14), f(0.34), f(0.72), f(0.32)))
+        pygame.draw.circle(surf, (40, 100, 180), (cx, cy), f(0.13))
+        pygame.draw.circle(surf, (10, 10, 10), (cx, cy), f(0.06))
+    elif key == "singularity":  # the Bitcoin Singularity - radiant burst + B
+        import math
+        for a in range(0, 360, 30):
+            rad = math.radians(a)
+            x2 = cx + int(math.cos(rad) * f(0.46))
+            y2 = cy + int(math.sin(rad) * f(0.46))
+            pygame.draw.line(surf, C.BITCOIN_ORANGE, (cx, cy), (x2, y2), 2)
+        pygame.draw.circle(surf, C.BITCOIN_ORANGE, (cx, cy), f(0.28))
+        pygame.draw.circle(surf, (255, 230, 180), (cx, cy), f(0.28), 2)
+        _draw_letter(surf, "B", C.WHITE, (cx, cy), size=f(0.36))
+    else:
+        pygame.draw.circle(surf, (120, 120, 120), (cx, cy), f(0.3), 2)
+
+    _SPRITE_CACHE[cache_key] = surf
+    return surf
+
+
+def skin_sprite(key: str, size: int | None = None) -> pygame.Surface:
+    """Return a player skin sprite (cosmetic). Simple pixel caricatures."""
+    if size is None:
+        size = PLAYER_W
+    cache_key = f"skin_{key}_{size}"
+    if cache_key in _SPRITE_CACHE:
+        return _SPRITE_CACHE[cache_key]
+
+    s = size
+    surf = _new_surface(s, s)
+    cx = cy = s // 2
+    skin = (240, 200, 160)
+
+    def f(v):
+        return int(v * s)
+
+    if key == "pirate":
+        pygame.draw.circle(surf, skin, (cx, cy + f(0.05)), f(0.30))
+        pygame.draw.rect(surf, (190, 40, 40), (cx - f(0.32), cy - f(0.22), f(0.64), f(0.16)))  # bandana
+        pygame.draw.polygon(surf, (190, 40, 40), [(cx + f(0.28), cy - f(0.14)), (cx + f(0.40), cy - f(0.04)), (cx + f(0.40), cy - f(0.24))])
+        pygame.draw.circle(surf, (20, 20, 20), (cx - f(0.10), cy), f(0.05))   # eye patch
+        pygame.draw.line(surf, (20, 20, 20), (cx - f(0.16), cy - f(0.06)), (cx + f(0.30), cy - f(0.10)), 1)
+        pygame.draw.circle(surf, (40, 40, 40), (cx + f(0.10), cy), f(0.03))
+    elif key == "miner":
+        pygame.draw.circle(surf, skin, (cx, cy), f(0.28))
+        pygame.draw.rect(surf, (110, 75, 45), (cx - f(0.24), cy + f(0.04), f(0.48), f(0.22)))  # beard
+        pygame.draw.ellipse(surf, (230, 200, 40), (cx - f(0.32), cy - f(0.30), f(0.64), f(0.26)))  # helmet
+        pygame.draw.rect(surf, (230, 200, 40), (cx - f(0.34), cy - f(0.10), f(0.68), f(0.06)))
+        for ex in (cx - f(0.08), cx + f(0.08)):
+            pygame.draw.circle(surf, (20, 20, 20), (ex, cy - f(0.02)), f(0.03))
+    elif key == "cypherpunk":
+        pygame.draw.ellipse(surf, (40, 42, 50), (cx - f(0.30), cy - f(0.30), f(0.60), f(0.66)))  # hood
+        pygame.draw.ellipse(surf, (20, 20, 26), (cx - f(0.18), cy - f(0.10), f(0.36), f(0.34)))  # face shadow
+        pygame.draw.rect(surf, (10, 10, 10), (cx - f(0.16), cy - f(0.02), f(0.32), f(0.07)))     # shades
+        pygame.draw.rect(surf, (60, 200, 120), (cx - f(0.13), cy, f(0.06), f(0.03)))
+        pygame.draw.rect(surf, (60, 200, 120), (cx + f(0.07), cy, f(0.06), f(0.03)))
+    elif key in ("satoshi", "jesus", "messiah"):
+        laser = C.LASER_RED
+        if key in ("satoshi",):
+            pygame.draw.ellipse(surf, (26, 26, 32), (cx - f(0.33), cy - f(0.30), f(0.66), f(0.70)))  # hood
+            pygame.draw.ellipse(surf, (12, 12, 16), (cx - f(0.18), cy - f(0.08), f(0.36), f(0.42)))
+        else:  # messiah - hair, beard, halo
+            pygame.draw.ellipse(surf, (255, 230, 120), (cx - f(0.22), cy - f(0.40), f(0.44), f(0.16)), 2)  # halo
+            pygame.draw.ellipse(surf, (110, 80, 50), (cx - f(0.30), cy - f(0.24), f(0.60), f(0.72)))        # hair
+            pygame.draw.circle(surf, skin, (cx, cy + f(0.02)), f(0.24))
+            pygame.draw.rect(surf, (110, 80, 50), (cx - f(0.20), cy + f(0.12), f(0.40), f(0.18)))           # beard
+        for ex in (cx - f(0.10), cx + f(0.10)):
+            pygame.draw.line(surf, laser, (ex, cy), (ex, 0), 2)
+            pygame.draw.circle(surf, laser, (ex, cy), f(0.05))
+            pygame.draw.circle(surf, (255, 255, 255), (ex, cy), f(0.02))
+    elif key == "spiderman":
+        pygame.draw.circle(surf, (200, 40, 40), (cx, cy), f(0.30))
+        for a in (-0.3, 0.0, 0.3):
+            pygame.draw.line(surf, (20, 20, 20), (cx, cy - f(0.30)), (cx + int(a * s), cy + f(0.30)), 1)
+        pygame.draw.arc(surf, (20, 20, 20), (cx - f(0.28), cy - f(0.10), f(0.56), f(0.40)), 3.3, 6.1, 1)
+        pygame.draw.polygon(surf, C.WHITE, [(cx - f(0.16), cy), (cx - f(0.02), cy - f(0.04)), (cx - f(0.04), cy + f(0.10))])
+        pygame.draw.polygon(surf, C.WHITE, [(cx + f(0.16), cy), (cx + f(0.02), cy - f(0.04)), (cx + f(0.04), cy + f(0.10))])
+    elif key == "shrek":
+        pygame.draw.circle(surf, (120, 170, 70), (cx, cy + f(0.02)), f(0.30))
+        for ex in (cx - f(0.32), cx + f(0.32)):  # ear trumpets
+            pygame.draw.ellipse(surf, (120, 170, 70), (ex - f(0.04), cy - f(0.16), f(0.10), f(0.18)))
+        pygame.draw.circle(surf, C.WHITE, (cx - f(0.10), cy - f(0.04)), f(0.05))
+        pygame.draw.circle(surf, C.WHITE, (cx + f(0.10), cy - f(0.04)), f(0.05))
+        pygame.draw.circle(surf, (20, 20, 20), (cx - f(0.10), cy - f(0.04)), f(0.02))
+        pygame.draw.circle(surf, (20, 20, 20), (cx + f(0.10), cy - f(0.04)), f(0.02))
+    elif key == "chief":
+        pygame.draw.ellipse(surf, (50, 110, 60), (cx - f(0.30), cy - f(0.28), f(0.60), f(0.64)))  # helmet
+        pygame.draw.polygon(surf, (180, 200, 120), [(cx - f(0.18), cy - f(0.02)), (cx + f(0.18), cy - f(0.02)), (cx + f(0.12), cy + f(0.12)), (cx - f(0.12), cy + f(0.12))])  # visor
+    elif key == "zombie":
+        pygame.draw.circle(surf, (130, 170, 110), (cx, cy), f(0.30))
+        for ex in (cx - f(0.10), cx + f(0.10)):
+            pygame.draw.circle(surf, (20, 30, 20), (ex, cy - f(0.02)), f(0.05))
+        pygame.draw.line(surf, (60, 80, 50), (cx - f(0.20), cy - f(0.16)), (cx - f(0.10), cy - f(0.16)), 1)  # stitches
+        for sx in range(int(cx - f(0.16)), int(cx + f(0.16)), max(1, f(0.06))):
+            pygame.draw.line(surf, (60, 80, 50), (sx, cy + f(0.14)), (sx, cy + f(0.20)), 1)
+    elif key == "astronaut":
+        pygame.draw.circle(surf, (235, 235, 240), (cx, cy), f(0.32))      # helmet
+        pygame.draw.ellipse(surf, (40, 60, 110), (cx - f(0.20), cy - f(0.16), f(0.40), f(0.32)))  # visor
+        pygame.draw.line(surf, (180, 200, 240), (cx - f(0.12), cy - f(0.08)), (cx - f(0.02), cy - f(0.10)), 2)  # glint
+    elif key == "ash":
+        pygame.draw.circle(surf, skin, (cx, cy + f(0.04)), f(0.26))
+        pygame.draw.ellipse(surf, (200, 40, 40), (cx - f(0.30), cy - f(0.30), f(0.60), f(0.24)))  # cap top
+        pygame.draw.rect(surf, C.WHITE, (cx - f(0.30), cy - f(0.14), f(0.60), f(0.08)))             # cap band
+        pygame.draw.ellipse(surf, (60, 160, 90), (cx - f(0.10), cy - f(0.13), f(0.20), f(0.07)))  # logo
+        for ex in (cx - f(0.09), cx + f(0.09)):
+            pygame.draw.circle(surf, (30, 30, 30), (ex, cy + f(0.02)), f(0.03))
+    elif key == "mewtwo":
+        pygame.draw.ellipse(surf, (200, 180, 220), (cx - f(0.26), cy - f(0.30), f(0.52), f(0.66)))  # head
+        pygame.draw.polygon(surf, (200, 180, 220), [(cx - f(0.20), cy - f(0.24), ), (cx - f(0.30), cy - f(0.44)), (cx - f(0.08), cy - f(0.30))])  # ear
+        pygame.draw.polygon(surf, (200, 180, 220), [(cx + f(0.20), cy - f(0.24)), (cx + f(0.30), cy - f(0.44)), (cx + f(0.08), cy - f(0.30))])
+        pygame.draw.line(surf, (150, 120, 180), (cx + f(0.18), cy + f(0.10)), (cx + f(0.34), cy + f(0.30)), 3)  # tube
+        for ex in (cx - f(0.09), cx + f(0.09)):
+            pygame.draw.circle(surf, (110, 80, 160), (ex, cy), f(0.04))
+    else:
+        pygame.draw.circle(surf, (150, 150, 150), (cx, cy), f(0.3), 2)
+
+    _SPRITE_CACHE[cache_key] = surf
     return surf
 
 

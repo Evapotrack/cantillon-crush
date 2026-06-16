@@ -119,8 +119,10 @@ class Profile:
     username: str
     password_hash: str
     permanent_tier: str = C.Tier.SEASHELLS.value   # highest unlocked
-    selected_tier: str = C.Tier.SEASHELLS.value    # equipped
+    selected_tier: str = C.Tier.SEASHELLS.value    # equipped currency
     balance: int = 0                               # coins toward next unlock
+    energy_total: int = 0                          # lifetime Energy points (skins)
+    selected_skin: str = ""                        # equipped skin key ("" = tier sprite)
     highest_level_completed: int = 0
     run_history: list = field(default_factory=list)
     settings: dict = field(default_factory=dict)
@@ -145,10 +147,15 @@ class Profile:
             data["selected_tier"] = data.get("permanent_tier", C.Tier.SEASHELLS.value)
         if "balance" not in data:
             data["balance"] = 0
+        if "energy_total" not in data:
+            data["energy_total"] = 0
+        if "selected_skin" not in data:
+            data["selected_skin"] = ""
         # Drop any other unexpected keys to avoid TypeError
         allowed = {
             "username", "password_hash", "permanent_tier", "selected_tier",
-            "balance", "highest_level_completed", "run_history", "settings",
+            "balance", "energy_total", "selected_skin",
+            "highest_level_completed", "run_history", "settings",
         }
         data = {k: v for k, v in data.items() if k in allowed}
         return cls(**data)
@@ -169,6 +176,16 @@ class Profile:
         if tier not in self.get_unlocked_tiers():
             raise ValueError(f"Tier {tier.value} is not unlocked yet")
         self.selected_tier = tier.value
+
+    def get_unlocked_skins(self) -> list[str]:
+        """Skin keys unlocked at the current Energy total."""
+        return C.unlocked_skins(self.energy_total)
+
+    def select_skin(self, skin_key: str) -> None:
+        """Equip a skin ('' = default tier sprite). Raises if locked."""
+        if skin_key and skin_key not in self.get_unlocked_skins():
+            raise ValueError(f"Skin {skin_key} is not unlocked yet")
+        self.selected_skin = skin_key
 
 
 def profile_exists(username: str) -> bool:
