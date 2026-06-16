@@ -116,3 +116,118 @@ def test_banker_blocks_cycles() -> None:
     lc = get_level(deep_level)
     assert lc.level_number == deep_level
     # Should not raise
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Tier history (character-select panel content)
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+def test_every_tier_has_history() -> None:
+    """Every Tier enum value must have a TIER_HISTORY entry."""
+    from cantillon_crush.tier_history import TIER_HISTORY
+
+    for tier in C.Tier:
+        assert tier in TIER_HISTORY, f"Missing TIER_HISTORY for {tier}"
+
+
+def test_tier_history_fields_nonempty() -> None:
+    """Each tier history should have non-empty display name, began, ended, and at least 1 use + limit."""
+    from cantillon_crush.tier_history import TIER_HISTORY
+
+    for tier, history in TIER_HISTORY.items():
+        assert history.display_name, f"Empty display_name for {tier}"
+        assert history.began, f"Empty began for {tier}"
+        assert history.ended, f"Empty ended for {tier}"
+        assert len(history.uses) >= 1, f"No uses listed for {tier}"
+        assert len(history.limits) >= 1, f"No limits listed for {tier}"
+
+
+def test_get_history_returns_correct_tier() -> None:
+    """get_history() returns the right TierHistory object."""
+    from cantillon_crush.tier_history import get_history
+
+    assert "Bitcoin" in get_history(C.Tier.BITCOIN).display_name
+    assert "Gold" in get_history(C.Tier.GOLD).display_name
+    assert "Seashells" in get_history(C.Tier.SEASHELLS).display_name
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Profile tier-selection (player can choose lower tier for harder play)
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+def test_profile_get_unlocked_tiers_only_seashells_at_start(tmp_path, monkeypatch) -> None:
+    """A new profile (0 points) has only Seashells unlocked."""
+    monkeypatch.chdir(tmp_path)
+    from cantillon_crush.profile import create_profile
+
+    p = create_profile("alice", "pw1234")
+    unlocked = p.get_unlocked_tiers()
+    assert unlocked == [C.Tier.SEASHELLS]
+
+
+def test_profile_get_unlocked_tiers_at_5000_includes_all(tmp_path, monkeypatch) -> None:
+    """At 5000 lifetime points, all 5 tiers are unlocked."""
+    monkeypatch.chdir(tmp_path)
+    from cantillon_crush.profile import create_profile
+
+    p = create_profile("alice", "pw1234")
+    p.points_lifetime = 5000
+    unlocked = p.get_unlocked_tiers()
+    assert C.Tier.SEASHELLS in unlocked
+    assert C.Tier.SILVER in unlocked
+    assert C.Tier.GOLD in unlocked
+    assert C.Tier.BITCOIN in unlocked
+    assert C.Tier.SATOSHI_LASER in unlocked
+
+
+def test_profile_select_tier_allows_lower_choice(tmp_path, monkeypatch) -> None:
+    """Player can choose a LOWER tier than highest-unlocked (self-imposed challenge)."""
+    monkeypatch.chdir(tmp_path)
+    from cantillon_crush.profile import create_profile
+
+    p = create_profile("alice", "pw1234")
+    p.points_lifetime = 5000  # all unlocked
+    p.permanent_tier = C.Tier.SATOSHI_LASER.value
+
+    # Player picks Silver for harder play despite having Satoshi laser unlocked
+    p.select_tier(C.Tier.SILVER)
+    assert p.selected_tier == C.Tier.SILVER.value
+
+
+def test_profile_select_tier_rejects_locked_tier(tmp_path, monkeypatch) -> None:
+    """Cannot select a tier that's not unlocked yet."""
+    monkeypatch.chdir(tmp_path)
+    from cantillon_crush.profile import create_profile
+
+    p = create_profile("alice", "pw1234")
+    # 0 points: only Seashells unlocked
+    with pytest.raises(ValueError, match="not unlocked"):
+        p.select_tier(C.Tier.BITCOIN)
+
+
+def test_profile_backward_compat_no_selected_tier(tmp_path, monkeypatch) -> None:
+    """Old profile JSON without selected_tier field still loads cleanly."""
+    monkeypatch.chdir(tmp_path)
+    import json
+    from cantillon_crush.profile import Profile, _profiles_dir
+
+    # Simulate an old profile file
+    _profiles_dir().mkdir(parents=True, exist_ok=True)
+    old_data = {
+        "username": "legacy",
+        "password_hash": "$2b$10$ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz1234",
+        "permanent_tier": "gold",
+        "points_lifetime": 1000,
+        "highest_level_completed": 7,
+        "run_history": [],
+        "settings": {},
+    }
+    old_path = _profiles_dir() / "legacy.json"
+    with old_path.open("w") as f:
+        json.dump(old_data, f)
+
+    p = Profile.load("legacy")
+    # Should default selected_tier to permanent_tier
+    assert p.selected_tier == p.permanent_tier == "gold"

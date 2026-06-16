@@ -7,12 +7,16 @@ Schema:
     {
         "username": str,
         "password_hash": str (bcrypt),
-        "permanent_tier": str (enum value),
+        "permanent_tier": str (enum value)   # highest unlocked
+        "selected_tier": str (enum value)    # player-chosen for next run
         "points_lifetime": int,
         "highest_level_completed": int,
         "run_history": list[dict],
         "settings": dict,
     }
+
+Player can choose a LOWER tier than permanent_tier for harder gameplay
+(e.g., use Silver in Bitcoin-tier levels for a self-imposed challenge).
 """
 
 from __future__ import annotations
@@ -69,6 +73,7 @@ class Profile:
     username: str
     password_hash: str
     permanent_tier: str = C.Tier.SEASHELLS.value
+    selected_tier: str = C.Tier.SEASHELLS.value
     points_lifetime: int = 0
     highest_level_completed: int = 0
     run_history: list = field(default_factory=list)
@@ -82,13 +87,35 @@ class Profile:
 
     @classmethod
     def load(cls, username: str) -> "Profile":
-        """Read profile JSON from disk."""
+        """Read profile JSON from disk; tolerate older profiles missing fields."""
         path = _profile_path(username)
         if not path.exists():
             raise FileNotFoundError(f"No profile for {username}")
         with path.open("r", encoding="utf-8") as f:
             data = json.load(f)
+        # Backward-compat: older profiles may not have selected_tier
+        if "selected_tier" not in data:
+            data["selected_tier"] = data.get("permanent_tier", C.Tier.SEASHELLS.value)
         return cls(**data)
+
+    def get_unlocked_tiers(self) -> list[C.Tier]:
+        """Return all tiers the player has unlocked, ordered by power."""
+        unlocked = []
+        for tier, (_dmg, unlock_cost, _color) in C.TIER_CONFIG.items():
+            if self.points_lifetime >= unlock_cost:
+                unlocked.append(tier)
+        return unlocked
+
+    def select_tier(self, tier: C.Tier) -> None:
+        """Set the player-chosen tier for next run.
+
+        Allows choosing a LOWER tier than permanent_tier for self-imposed
+        challenge (e.g., Silver on Bitcoin-tier levels). Raises if attempting
+        to select a tier that isn't unlocked.
+        """
+        if tier not in self.get_unlocked_tiers():
+            raise ValueError(f"Tier {tier.value} is not unlocked yet")
+        self.selected_tier = tier.value
 
 
 def profile_exists(username: str) -> bool:
