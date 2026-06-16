@@ -6,26 +6,36 @@ Named after the **[Cantillon Effect](https://en.wikipedia.org/wiki/Cantillon_eff
 
 **License**: MIT — free for anyone to fork, extend, or learn from.
 
-## Quick install on macOS (recommended)
+## Install on macOS
 
 Prerequisite: Python 3.10+ (`brew install python@3.12` or python.org installer).
 
+### Option A — Desktop launcher (recommended during active development)
+
+Always runs the latest code; auto-pulls on launch; no rebuild needed after updates.
+
 ```bash
-git clone https://github.com/evapotrack/btc-research.git
+cd btc-research/games/cantillon-crush
+./scripts/install_launcher.sh
+```
+
+Then double-click **`Cantillon Crush.command`** on your Desktop. (It shows a
+generic terminal icon, but it always launches the newest version.)
+
+### Option B — Standalone .app with custom cowrie-shell icon
+
+Builds a frozen double-click app. Re-run after code changes to refresh it.
+
+```bash
 cd btc-research/games/cantillon-crush
 ./scripts/build_and_install.sh
 ```
 
-The script will:
-1. Create a Python venv
-2. Install dependencies
-3. Generate the app icon
-4. Build the `.app` with PyInstaller
-5. Copy `Cantillon Crush.app` to your Desktop
-
-**Then double-click the Desktop icon to play.**
-
+Copies **`Cantillon Crush.app`** (with the cowrie-shell icon) to your Desktop.
 If macOS Gatekeeper blocks first launch, right-click the app → Open → confirm.
+
+> Tip: during this rapid-iteration phase, use Option A — every `git pull` is
+> instantly playable. Switch to Option B when you want the polished icon.
 
 ## Controls
 

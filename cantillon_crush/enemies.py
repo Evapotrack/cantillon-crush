@@ -71,7 +71,7 @@ class DollarBill(Enemy):
 
     def update(self, dt: float, player_x: float = 0.0) -> None:
         self.elapsed += dt
-        self.y += 100 * dt * self.speed_modifier
+        self.y += 160 * dt * self.speed_modifier
         if self.sine_amplitude > 0:
             self.x = self.start_x + math.sin(self.elapsed * self.sine_frequency) * self.sine_amplitude
 
@@ -89,8 +89,8 @@ class HyperinflationNote(Enemy):
         if self.zigzag_timer > 0.7:
             self.zigzag_direction *= -1
             self.zigzag_timer = 0.0
-        self.x += 50 * dt * self.zigzag_direction * self.speed_modifier
-        self.y += 130 * dt * self.speed_modifier
+        self.x += 80 * dt * self.zigzag_direction * self.speed_modifier
+        self.y += 200 * dt * self.speed_modifier
 
 
 @dataclass
@@ -102,8 +102,8 @@ class CBDCDrone(Enemy):
     def update(self, dt: float, player_x: float = 0.0) -> None:
         delta = player_x - self.x
         if abs(delta) > 1:
-            self.x += (delta / abs(delta)) * 50 * dt * self.speed_modifier
-        self.y += 60 * dt * self.speed_modifier
+            self.x += (delta / abs(delta)) * 90 * dt * self.speed_modifier
+        self.y += 100 * dt * self.speed_modifier
 
 
 def spawn_enemy(enemy_type: C.EnemyType, x: float, y: float, *, orange_glow: bool = False,

@@ -24,41 +24,63 @@ DARK_BG = (15, 15, 30)
 COWRIE_CREAM = (245, 222, 179)
 
 
+def draw_cowrie(surf: pygame.Surface, cx: int, cy: int, w: int, h: int) -> None:
+    """Draw a large, recognizable cowrie shell centered at (cx, cy)."""
+    cream = (248, 236, 205)
+    cream_dark = (212, 188, 150)
+    spot = (190, 160, 120)
+    slit = (90, 70, 55)
+
+    body = pygame.Rect(cx - w // 2, cy - h // 2, w, h)
+    # Body egg shape
+    pygame.draw.ellipse(surf, cream, body)
+    # Dome shading on the top half
+    pygame.draw.ellipse(surf, cream_dark, (cx - w // 2 + w // 12, cy - h // 2 + h // 16, w - w // 6, h // 2))
+    pygame.draw.ellipse(surf, cream, (cx - w // 2 + w // 12, cy - h // 2 + h // 16, w - w // 6, h // 2 - h // 20))
+    # Speckles
+    for fx, fy in ((-0.25, -0.2), (0.2, -0.1), (-0.15, 0.25), (0.28, 0.2), (0.05, -0.3)):
+        pygame.draw.circle(surf, spot, (int(cx + fx * w), int(cy + fy * h)), max(3, w // 40))
+    # Long toothed central slit
+    slit_w = max(3, w // 30)
+    pygame.draw.line(surf, slit, (cx, cy - h // 2 + h // 8), (cx, cy + h // 2 - h // 8), slit_w)
+    tooth_len = max(4, w // 18)
+    step = max(6, h // 18)
+    for ty in range(cy - h // 2 + h // 6, cy + h // 2 - h // 8, step):
+        pygame.draw.line(surf, slit, (cx - tooth_len, ty), (cx - slit_w, ty), max(2, w // 60))
+        pygame.draw.line(surf, slit, (cx + slit_w, ty), (cx + tooth_len, ty), max(2, w // 60))
+    # Outline
+    pygame.draw.ellipse(surf, cream_dark, body, max(2, w // 64))
+
+
 def draw_icon(size: int) -> pygame.Surface:
-    """Draw the icon at the given size (1024 for master)."""
+    """Draw the icon at the given size (1024 for master).
+
+    Design: a big cowrie shell (the game's starting currency + ammo) as the
+    centerpiece, on a dark disc with a Bitcoin-orange ring — the journey from
+    shells to Bitcoin in one image.
+    """
+    import math
+
     surf = pygame.Surface((size, size), pygame.SRCALPHA)
-    surf.fill(DARK_BG)
 
     cx, cy = size // 2, size // 2
 
-    # Outer cowrie-shell ring (callback to starting tier)
-    for angle_deg in range(0, 360, 30):
-        import math
-        rad = math.radians(angle_deg)
-        ring_r = size * 0.42
-        x = cx + int(math.cos(rad) * ring_r)
-        y = cy + int(math.sin(rad) * ring_r)
-        shell_r = max(8, size // 32)
-        pygame.draw.ellipse(
-            surf, COWRIE_CREAM,
-            (x - shell_r, y - shell_r // 2, shell_r * 2, shell_r),
-        )
+    # Rounded dark background disc
+    pygame.draw.circle(surf, DARK_BG, (cx, cy), int(size * 0.48))
+    # Bitcoin-orange ring
+    pygame.draw.circle(surf, BITCOIN_ORANGE, (cx, cy), int(size * 0.46), max(4, size // 80))
 
-    # Inner orange disc
-    pygame.draw.circle(surf, BITCOIN_ORANGE, (cx, cy), int(size * 0.32))
+    # Centerpiece cowrie shell (the main art)
+    draw_cowrie(surf, cx, cy, int(size * 0.62), int(size * 0.74))
 
-    # ₿ symbol in white
-    font_size = int(size * 0.5)
+    # Small Bitcoin-orange ₿ accent at lower-right (the destination tier)
+    font_size = int(size * 0.18)
     try:
         font = pygame.font.SysFont("Helvetica", font_size, bold=True)
     except Exception:
         font = pygame.font.SysFont(None, font_size, bold=True)
-    text = font.render("₿", True, (255, 255, 255))
-    # Some fonts may not have ₿; fall back to B
-    if text.get_width() < 5:
-        text = font.render("B", True, (255, 255, 255))
-    rect = text.get_rect(center=(cx, cy))
-    surf.blit(text, rect)
+    btext = font.render("B", True, BITCOIN_ORANGE)
+    surf.blit(btext, btext.get_rect(center=(int(cx + size * 0.30), int(cy + size * 0.30))))
 
     return surf
 

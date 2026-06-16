@@ -16,15 +16,15 @@ import pygame
 
 from cantillon_crush import constants as C
 
-# Sprite dimensions
-PLAYER_W = 32
-PLAYER_H = 32
-ENEMY_W = 24
-ENEMY_H = 24
-BANKER_W = 64
-BANKER_H = 48
-PROJECTILE_W = 8
-PROJECTILE_H = 12
+# Sprite dimensions (sized for the 1280x720 play area)
+PLAYER_W = 48
+PLAYER_H = 48
+ENEMY_W = 36
+ENEMY_H = 36
+BANKER_W = 96
+BANKER_H = 72
+PROJECTILE_W = 12
+PROJECTILE_H = 20
 
 # Cache so we don't regenerate sprites every frame
 _SPRITE_CACHE: dict[str, pygame.Surface] = {}
@@ -65,87 +65,123 @@ def _draw_letter(
 # ─────────────────────────────────────────────────────────────────────────────
 
 
-def player_sprite(tier: C.Tier) -> pygame.Surface:
-    """Return a 32x32 player ship sprite for the given tier.
+def player_sprite(tier: C.Tier, powerup: bool = False) -> pygame.Surface:
+    """Return the player ship sprite for the given tier.
 
-    Seashells tier is rendered as a cowrie shell (historically accurate — the
-    cowrie was the canonical shell money in China, Africa, India for millennia).
-    Higher tiers are ship-shaped with the tier's accent color.
+    Seashells tier is a recognizable cowrie shell. Higher tiers are ship-shaped.
+    Laser-eye Satoshi tier glows RED (permanent). When `powerup` is True (the
+    temporary orange-laser treat), it glows ORANGE instead.
     """
-    key = f"player_{tier.value}"
+    key = f"player_{tier.value}_{powerup}"
     if key in _SPRITE_CACHE:
         return _SPRITE_CACHE[key]
 
     surf = _new_surface(PLAYER_W, PLAYER_H)
     _, _, color = C.TIER_CONFIG[tier]
+    w, h = PLAYER_W, PLAYER_H
+    cx = w // 2
 
     if tier == C.Tier.SEASHELLS:
-        # Cowrie shell: oval body with central slit on the underside
-        cowrie_cream = (245, 222, 179)        # cream/ivory
-        cowrie_dark = (180, 140, 90)          # darker accent
-        cowrie_slit = (110, 80, 50)           # underside slit (dark)
-        # Oval body (egg shape)
-        pygame.draw.ellipse(surf, cowrie_cream, (3, 5, PLAYER_W - 6, PLAYER_H - 10))
-        # Top arc shading (gives 3D dome feel)
-        pygame.draw.arc(surf, cowrie_dark, (3, 5, PLAYER_W - 6, PLAYER_H - 10),
-                       0.4, 2.7, 2)
-        # Central slit (the cowrie's distinctive feature)
-        pygame.draw.line(surf, cowrie_slit,
-                       (PLAYER_W // 2 - 6, PLAYER_H // 2 + 2),
-                       (PLAYER_W // 2 + 6, PLAYER_H // 2 + 2), 2)
-        # Tiny teeth-pattern dots on either side of slit (cowries have a serrated lip)
-        for dx in (-5, -2, 2, 5):
-            surf.set_at((PLAYER_W // 2 + dx, PLAYER_H // 2 + 4), cowrie_slit)
+        # Cowrie shell — recognizable: a pale egg-shaped dome with a long
+        # toothed central slit (the cowrie's defining feature).
+        cream = (248, 236, 205)
+        cream_dark = (210, 188, 150)
+        spot = (190, 160, 120)
+        slit = (90, 70, 55)
+        # Body — vertical egg shape, wider at the bottom
+        body = pygame.Rect(6, 4, w - 12, h - 8)
+        pygame.draw.ellipse(surf, cream, body)
+        # Dome shading along the top half
+        pygame.draw.ellipse(surf, cream_dark, (8, 5, w - 16, (h - 8) // 2), 0)
+        pygame.draw.ellipse(surf, cream, (8, 5, w - 16, (h - 8) // 2 - 2), 0)
+        # Speckle spots (cowries are mottled)
+        for sx, sy in ((cx - 8, 14), (cx + 7, 18), (cx - 5, 28), (cx + 9, 30)):
+            pygame.draw.circle(surf, spot, (sx, sy), 2)
+        # Long central slit running down the shell
+        slit_top = 10
+        slit_bottom = h - 10
+        pygame.draw.line(surf, slit, (cx, slit_top), (cx, slit_bottom), 3)
+        # Teeth along both sides of the slit (the serrated lip)
+        for ty in range(slit_top + 3, slit_bottom - 2, 4):
+            pygame.draw.line(surf, slit, (cx - 4, ty), (cx - 1, ty), 2)
+            pygame.draw.line(surf, slit, (cx + 1, ty), (cx + 4, ty), 2)
+        # Outline
+        pygame.draw.ellipse(surf, cream_dark, body, 2)
         _SPRITE_CACHE[key] = surf
         return surf
 
-    # Higher tiers: ship-shape (triangle) with tier color
-    points = [(PLAYER_W // 2, 4), (4, PLAYER_H - 4), (PLAYER_W - 4, PLAYER_H - 4)]
+    # Laser-eye Satoshi: ship color is red (permanent) or orange (power-up)
+    if tier == C.Tier.SATOSHI_LASER:
+        color = C.BITCOIN_ORANGE if powerup else C.LASER_RED
+
+    # Ship-shape (triangle) with tier color
+    points = [(cx, 6), (6, h - 6), (w - 6, h - 6)]
     pygame.draw.polygon(surf, color, points)
     cockpit_color = tuple(max(0, c - 60) for c in color[:3])
-    inner = [
-        (PLAYER_W // 2, 10),
-        (10, PLAYER_H - 10),
-        (PLAYER_W - 10, PLAYER_H - 10),
-    ]
+    inner = [(cx, 14), (14, h - 12), (w - 14, h - 12)]
     pygame.draw.polygon(surf, cockpit_color, inner)
 
     label = {
         C.Tier.SILVER: "Ag",
         C.Tier.GOLD: "Au",
-        C.Tier.BITCOIN: "₿",
-        C.Tier.SATOSHI_LASER: "★",
+        C.Tier.BITCOIN: "B",
+        C.Tier.SATOSHI_LASER: "S",
     }[tier]
-    _draw_letter(surf, label, C.WHITE, (PLAYER_W // 2, PLAYER_H - 14), size=12)
+    _draw_letter(surf, label, C.WHITE, (cx, h - 18), size=16)
 
-    # Laser-eye Satoshi: orange glow halo
+    # Laser-eye Satoshi: glow halo (red, or orange when powered up)
     if tier == C.Tier.SATOSHI_LASER:
-        for r in (PLAYER_W // 2 + 2, PLAYER_W // 2 + 4):
-            pygame.draw.circle(
-                surf, (*C.BITCOIN_ORANGE, 50), (PLAYER_W // 2, PLAYER_H // 2), r, 1
-            )
+        glow = C.BITCOIN_ORANGE if powerup else C.LASER_RED
+        for r in (cx + 2, cx + 5):
+            pygame.draw.circle(surf, (*glow, 60), (cx, h // 2), r, 1)
 
     _SPRITE_CACHE[key] = surf
     return surf
 
 
-def projectile_sprite(tier: C.Tier) -> pygame.Surface:
-    """Return projectile sprite for tier (small upward streak)."""
-    key = f"proj_{tier.value}"
+def projectile_sprite(tier: C.Tier, powerup: bool = False) -> pygame.Surface:
+    """Return the ammo sprite for a tier.
+
+    Each currency fires distinct ammo:
+      - Seashells     : a small cowrie shell
+      - Silver        : a silver coin
+      - Gold          : a gold coin
+      - Bitcoin       : an orange Bitcoin coin
+      - Satoshi (red) : a thin RED straight beam (permanent tier, normal damage)
+      - power-up      : a wide ORANGE beam (temporary insta-kill treat)
+    """
+    key = f"proj_{tier.value}_{powerup}"
     if key in _SPRITE_CACHE:
         return _SPRITE_CACHE[key]
 
     surf = _new_surface(PROJECTILE_W, PROJECTILE_H)
-    _, _, color = C.TIER_CONFIG[tier]
+    w, h = PROJECTILE_W, PROJECTILE_H
+    cx = w // 2
+    cy = h // 2
 
-    if tier == C.Tier.SATOSHI_LASER:
-        # Wide orange laser beam
-        pygame.draw.rect(surf, C.BITCOIN_ORANGE, (1, 0, PROJECTILE_W - 2, PROJECTILE_H))
-        pygame.draw.rect(surf, (255, 255, 200), (3, 2, 2, PROJECTILE_H - 4))
-    else:
-        # Vertical streak with bright core
-        pygame.draw.rect(surf, color, (2, 0, PROJECTILE_W - 4, PROJECTILE_H))
-        pygame.draw.rect(surf, C.WHITE, (3, 2, 2, PROJECTILE_H - 4))
+    if powerup:
+        # Orange insta-kill beam — wide, white-hot core
+        pygame.draw.rect(surf, C.BITCOIN_ORANGE, (0, 0, w, h))
+        pygame.draw.rect(surf, (255, 240, 180), (cx - 2, 0, 4, h))
+    elif tier == C.Tier.SATOSHI_LASER:
+        # Permanent red straight beam — thinner than the orange power-up
+        pygame.draw.rect(surf, C.LASER_RED, (cx - 3, 0, 6, h))
+        pygame.draw.rect(surf, (255, 190, 190), (cx - 1, 0, 2, h))
+    elif tier == C.Tier.SEASHELLS:
+        # Mini cowrie shell
+        cream = (248, 236, 205)
+        slit = (120, 95, 70)
+        pygame.draw.ellipse(surf, cream, (1, 2, w - 2, h - 4))
+        pygame.draw.line(surf, slit, (cx, 5), (cx, h - 5), 1)
+    elif tier == C.Tier.SILVER:
+        pygame.draw.circle(surf, C.SILVER_GRAY, (cx, cy), 5)
+        pygame.draw.circle(surf, (240, 240, 240), (cx - 1, cy - 1), 2)
+    elif tier == C.Tier.GOLD:
+        pygame.draw.circle(surf, C.GOLD_YELLOW, (cx, cy), 5)
+        pygame.draw.circle(surf, (255, 250, 205), (cx - 1, cy - 1), 2)
+    elif tier == C.Tier.BITCOIN:
+        pygame.draw.circle(surf, C.BITCOIN_ORANGE, (cx, cy), 6)
+        _draw_letter(surf, "B", C.WHITE, (cx, cy), size=11)
 
     _SPRITE_CACHE[key] = surf
     return surf
@@ -165,11 +201,11 @@ def enemy_sprite(enemy_type: C.EnemyType, denomination: str = "$", orange_glow: 
     surf = _new_surface(ENEMY_W, ENEMY_H)
 
     if enemy_type == C.EnemyType.DOLLAR_BILL:
-        # Green rectangle with $
-        body_color = C.BITCOIN_ORANGE if orange_glow else (60, 140, 60)
+        # Dark green rectangle with $
+        body_color = C.BITCOIN_ORANGE if orange_glow else (22, 78, 36)
         pygame.draw.rect(surf, body_color, (1, 4, ENEMY_W - 2, ENEMY_H - 8))
-        pygame.draw.rect(surf, (40, 100, 40), (1, 4, ENEMY_W - 2, ENEMY_H - 8), 1)
-        _draw_letter(surf, "$", C.WHITE, (ENEMY_W // 2, ENEMY_H // 2), size=14)
+        pygame.draw.rect(surf, (12, 48, 22), (1, 4, ENEMY_W - 2, ENEMY_H - 8), 2)
+        _draw_letter(surf, "$", (210, 235, 210), (ENEMY_W // 2, ENEMY_H // 2), size=18)
 
     elif enemy_type == C.EnemyType.HYPERINFLATION_NOTE:
         # Red rectangle, larger appearance, denomination text

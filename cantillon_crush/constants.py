@@ -9,16 +9,14 @@ from enum import Enum
 # Display
 # ─────────────────────────────────────────────────────────────────────────────
 
-# Base render resolution (16-bit pixel-art era)
-BASE_WIDTH = 640
-BASE_HEIGHT = 360
+# Window dimensions
+WINDOW_WIDTH = 1280
+WINDOW_HEIGHT = 720
 
-# Display scale factor (2x = 1280x720; 3x = 1920x1080)
-DISPLAY_SCALE = 2
-
-# Window dimensions after scaling
-WINDOW_WIDTH = BASE_WIDTH * DISPLAY_SCALE
-WINDOW_HEIGHT = BASE_HEIGHT * DISPLAY_SCALE
+# Gameplay coordinate space == window (so the play area fills the whole screen,
+# not just the top-left quarter). Sprites are sized for this resolution.
+BASE_WIDTH = WINDOW_WIDTH
+BASE_HEIGHT = WINDOW_HEIGHT
 
 WINDOW_TITLE = "Cantillon Crush"
 
@@ -32,7 +30,8 @@ FPS = 60
 # Universal
 BLACK = (0, 0, 0)
 WHITE = (255, 255, 255)
-BITCOIN_ORANGE = (247, 147, 26)  # The Bitcoin orange
+BITCOIN_ORANGE = (247, 147, 26)  # The Bitcoin orange — temporary power-up laser
+LASER_RED = (224, 44, 44)        # permanent laser-eye Satoshi tier laser
 
 # Tier accent colors
 SEASHELL_TAN = (210, 180, 140)
@@ -62,13 +61,20 @@ class Tier(Enum):
 
 
 # Tier -> (damage_per_shot, points_to_unlock, accent_color)
+# Unlock thresholds are tuned so each tier takes ~2-3 completed levels to reach.
+# Points are banked at LEVEL COMPLETION (not per-kill), so unlocks happen between
+# levels, never mid-level. Easy to retune here after playtest.
 TIER_CONFIG = {
     Tier.SEASHELLS: (1, 0, SEASHELL_TAN),       # starting tier
-    Tier.SILVER: (2, 100, SILVER_GRAY),
-    Tier.GOLD: (3, 500, GOLD_YELLOW),
-    Tier.BITCOIN: (5, 1500, BITCOIN_ORANGE),
-    Tier.SATOSHI_LASER: (10, 5000, BITCOIN_ORANGE),
+    Tier.SILVER: (2, 500, SILVER_GRAY),
+    Tier.GOLD: (3, 1800, GOLD_YELLOW),
+    Tier.BITCOIN: (5, 4000, BITCOIN_ORANGE),
+    Tier.SATOSHI_LASER: (10, 8000, BITCOIN_ORANGE),
 }
+
+# Points awarded for completing a level (on top of enemy-kill points), scaled by
+# level number. Banked into lifetime points at level completion.
+LEVEL_COMPLETE_BONUS_PER_LEVEL = 75
 
 # Laser-eye Satoshi (final tier) — finite-pierce, not infinite
 LASER_PIERCE_MAX = 5  # max enemies penetrated per beam-shot
@@ -77,15 +83,18 @@ LASER_PIERCE_MAX = 5  # max enemies penetrated per beam-shot
 # Orange-glow power-up
 # ─────────────────────────────────────────────────────────────────────────────
 
-POWERUP_DURATION_SECONDS = 7.0  # how long laser-eye mode lasts
+POWERUP_DURATION_SECONDS = 7.0   # how long the orange-laser mode lasts
 POWERUP_MAX_SHOTS = 15           # OR cap on shots, whichever expires first
-POWERUP_SPAWN_INTERVAL = 30.0    # avg seconds between orange-glow targets
+POWERUP_MIN_LEVEL = 2            # orange-glow power-up dollars first appear at level 2
+POWERUP_GLOW_PROBABILITY = 0.018 # ~1.8% chance per spawn — infrequent rare treat
+POWERUP_DAMAGE = 999             # orange laser = insta-kill (most powerful, but brief)
+POWERUP_PIERCE = 8               # orange laser pierces more than the permanent red laser
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Player
 # ─────────────────────────────────────────────────────────────────────────────
 
-PLAYER_SPEED = 240               # pixels/sec at base resolution
+PLAYER_SPEED = 480               # pixels/sec
 PLAYER_SHOOT_COOLDOWN = 0.2      # seconds between shots (non-laser tiers)
 PLAYER_START_LIVES = 3
 PLAYER_INVULN_AFTER_HIT = 1.5    # seconds of invincibility after hit
@@ -140,7 +149,7 @@ BANKER_PHRASES: dict[BankerArchetype, tuple[str, ...]] = {
         "Soft landing",
         "Data-dependent",
         "Some pain ahead",
-        "We will be patient",
+        "Higher for longer",
         "Anchored expectations",
     ),
     BankerArchetype.HYPERINFLATION_REGIME: (

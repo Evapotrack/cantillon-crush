@@ -68,6 +68,7 @@ class GameEngine:
         self.profile: Profile | None = None
         self.player: Player | None = None
         self.current_level: Level | None = None
+        self.pending_unlocks: list = []  # tiers unlocked at last level end (for display)
         self.title_elapsed: float = 0.0
         self.message: str = ""
         self.message_timer: float = 0.0
@@ -141,11 +142,13 @@ class GameEngine:
 
         # Reset player
         self.player.x = C.BASE_WIDTH / 2
-        self.player.y = C.BASE_HEIGHT - 50
+        self.player.y = C.BASE_HEIGHT - 60
         self.player.points_current_run = 0
         self.player.move_left = False
         self.player.move_right = False
         self.player.lives = C.PLAYER_START_LIVES
+        self.player.powerup_active = False
+        self.pending_unlocks = []
         self._to(GameState.LEVEL_PLAYING)
 
     # ─── Event handling ─────────────────────────────────────────────────
@@ -270,9 +273,8 @@ class GameEngine:
         if lvl.banker.try_fire():
             etype = lvl.banker.pick_enemy_type()
             denom = self._denomination_for(lvl.level_number, etype)
-            glow = random.random() < ORANGE_GLOW_PROBABILITY
             e = spawn_enemy(etype, x=lvl.banker.x, y=lvl.banker.y + 30,
-                          orange_glow=glow, denomination=denom)
+                          orange_glow=self._roll_glow(lvl.level_number), denomination=denom)
             lvl.enemies.append(e)
             lvl.enemies_remaining_to_spawn = max(0, lvl.enemies_remaining_to_spawn - 1)
 
@@ -285,10 +287,9 @@ class GameEngine:
             lvl.spawn_timer = 0
             etype = lvl.banker.pick_enemy_type()
             denom = self._denomination_for(lvl.level_number, etype)
-            glow = random.random() < ORANGE_GLOW_PROBABILITY
             spawn_x = random.uniform(40, C.BASE_WIDTH - 40)
             e = spawn_enemy(etype, x=spawn_x, y=10,
-                          orange_glow=glow, denomination=denom)
+                          orange_glow=self._roll_glow(lvl.level_number), denomination=denom)
             lvl.enemies.append(e)
             lvl.enemies_remaining_to_spawn = max(0, lvl.enemies_remaining_to_spawn - 1)
 
@@ -321,6 +322,12 @@ class GameEngine:
         if self.player.lives <= 0:
             self._game_over()
 
+    def _roll_glow(self, level: int) -> bool:
+        """Orange-glow power-up dollars only appear from level 2, and rarely."""
+        if level < C.POWERUP_MIN_LEVEL:
+            return False
+        return random.random() < C.POWERUP_GLOW_PROBABILITY
+
     def _denomination_for(self, level: int, etype: C.EnemyType) -> str:
         if etype != C.EnemyType.HYPERINFLATION_NOTE:
             return "$"
@@ -339,12 +346,11 @@ class GameEngine:
                     killed = enemy.take_damage(self.player.damage_per_shot)
                     if enemy.orange_glow and killed:
                         self.player.activate_powerup()
-                        self.show_message("LASER EYES ACTIVATED", 1.5)
+                        self.show_message("ORANGE LASER!", 1.5)
                     if killed:
                         lvl.score += enemy.points_when_killed
-                        newly_unlocked = self.player.add_points(enemy.points_when_killed)
-                        for tier in newly_unlocked:
-                            self.show_message(f"{tier.value.upper()} UNLOCKED!", 2.5)
+                        # Banked to lifetime at level end, not mid-level
+                        self.player.add_run_score(enemy.points_when_killed)
                         if enemy in lvl.enemies:
                             lvl.enemies.remove(enemy)
                     proj.pierces_remaining -= 1
@@ -367,6 +373,9 @@ class GameEngine:
 
     def _complete_level(self) -> None:
         assert self.current_level is not None and self.profile is not None
+        # Bank run points + completion bonus; this is when tier unlocks happen
+        bonus = C.LEVEL_COMPLETE_BONUS_PER_LEVEL * self.current_level.level_number
+        self.pending_unlocks = self.player.bank_run(bonus)
         if self.current_level.level_number > self.profile.highest_level_completed:
             self.profile.highest_level_completed = self.current_level.level_number
         self._save_profile()
@@ -374,6 +383,8 @@ class GameEngine:
         self._to(GameState.LEVEL_COMPLETE)
 
     def _game_over(self) -> None:
+        # Bank run points (no completion bonus) so kills still count toward unlocks
+        self.pending_unlocks = self.player.bank_run(0)
         self._save_profile()
         self._to(GameState.GAME_OVER)
 
@@ -570,9 +581,9 @@ class GameEngine:
         # Enemies
         for e in lvl.enemies:
             e.draw(self.screen)
-        # Player projectiles
+        # Player projectiles (each currency has its own ammo sprite)
         for p in lvl.player_projectiles:
-            sprite = sprites.projectile_sprite(p.tier)
+            sprite = sprites.projectile_sprite(p.tier, p.is_powerup)
             self.screen.blit(sprite, sprite.get_rect(center=(int(p.x), int(p.y))))
         # Player
         self.player.draw(self.screen)
@@ -595,8 +606,8 @@ class GameEngine:
         score_surf = self.font_small.render(score_text, True, C.WHITE)
         self.screen.blit(score_surf, (sw // 2 - score_surf.get_width() // 2, 10))
 
-        # Lifetime points
-        lp_text = f"Pts: {self.player.points_lifetime}"
+        # Points (banked lifetime + this-run, so the player sees it climb)
+        lp_text = f"Pts: {self.player.points_lifetime + self.player.points_current_run}"
         lp_surf = self.font_small.render(lp_text, True, C.BITCOIN_ORANGE)
         self.screen.blit(lp_surf, (sw - lp_surf.get_width() - 10, 10))
 
@@ -614,13 +625,23 @@ class GameEngine:
     def _draw_level_complete(self) -> None:
         sw, sh = self.screen.get_size()
         title = self.font_big.render("LEVEL COMPLETE", True, C.BITCOIN_ORANGE)
-        self.screen.blit(title, title.get_rect(center=(sw // 2, sh // 2 - 60)))
+        self.screen.blit(title, title.get_rect(center=(sw // 2, sh // 2 - 80)))
         assert self.current_level is not None and self.profile is not None
         info = f"Level {self.current_level.level_number} cleared! Score: {self.current_level.score}"
         info_surf = self.font_med.render(info, True, C.WHITE)
-        self.screen.blit(info_surf, info_surf.get_rect(center=(sw // 2, sh // 2)))
+        self.screen.blit(info_surf, info_surf.get_rect(center=(sw // 2, sh // 2 - 30)))
+
+        # Show any tiers unlocked by completing this level
+        y = sh // 2 + 10
+        for tier in self.pending_unlocks:
+            from cantillon_crush.tier_history import TIER_HISTORY
+            name = TIER_HISTORY[tier].display_name
+            unlock_surf = self.font_med.render(f"UNLOCKED: {name}!", True, C.GOLD_YELLOW)
+            self.screen.blit(unlock_surf, unlock_surf.get_rect(center=(sw // 2, y)))
+            y += 34
+
         hint = self.font_small.render("[SPACE] next level   [ESC] menu", True, (180, 180, 180))
-        self.screen.blit(hint, hint.get_rect(center=(sw // 2, sh // 2 + 60)))
+        self.screen.blit(hint, hint.get_rect(center=(sw // 2, sh // 2 + 90)))
 
     def _draw_game_over(self) -> None:
         sw, sh = self.screen.get_size()

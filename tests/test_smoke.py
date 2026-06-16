@@ -19,13 +19,16 @@ def test_tier_config_completeness() -> None:
         assert tier in C.TIER_CONFIG, f"Missing TIER_CONFIG for {tier}"
 
 
-def test_tier_unlock_thresholds_are_simple() -> None:
-    """Confirm unlock thresholds match the simple-but-sensible spec."""
+def test_tier_unlock_thresholds() -> None:
+    """Confirm unlock thresholds (tuned so each tier takes ~2-3 levels)."""
     assert C.TIER_CONFIG[C.Tier.SEASHELLS][1] == 0
-    assert C.TIER_CONFIG[C.Tier.SILVER][1] == 100
-    assert C.TIER_CONFIG[C.Tier.GOLD][1] == 500
-    assert C.TIER_CONFIG[C.Tier.BITCOIN][1] == 1500
-    assert C.TIER_CONFIG[C.Tier.SATOSHI_LASER][1] == 5000
+    assert C.TIER_CONFIG[C.Tier.SILVER][1] == 500
+    assert C.TIER_CONFIG[C.Tier.GOLD][1] == 1800
+    assert C.TIER_CONFIG[C.Tier.BITCOIN][1] == 4000
+    assert C.TIER_CONFIG[C.Tier.SATOSHI_LASER][1] == 8000
+    # Strictly increasing
+    costs = [C.TIER_CONFIG[t][1] for t in C.Tier]
+    assert costs == sorted(costs)
 
 
 def test_tier_damage_curve() -> None:
@@ -56,29 +59,51 @@ def test_player_starts_at_seashells() -> None:
     assert p.damage_per_shot == 1
 
 
-def test_player_unlocks_silver_at_100_points() -> None:
+def test_unlocks_happen_at_bank_not_during_run() -> None:
+    """add_run_score does NOT unlock; bank_run does (so unlocks happen at level end)."""
     p = Player()
-    unlocked = p.add_points(100)
+    p.add_run_score(500)  # enough for silver, but not banked yet
+    assert p.permanent_tier == C.Tier.SEASHELLS  # not unlocked mid-run
+    unlocked = p.bank_run()  # bank at level end
+    assert C.Tier.SILVER in unlocked
+    assert p.permanent_tier == C.Tier.SILVER
+
+
+def test_bank_run_completion_bonus_counts() -> None:
+    p = Player()
+    p.add_run_score(450)
+    # 450 + 100 bonus = 550 >= 500 silver threshold
+    unlocked = p.bank_run(bonus=100)
     assert C.Tier.SILVER in unlocked
 
 
-def test_player_unlocks_satoshi_at_5000_points() -> None:
+def test_player_unlocks_satoshi_at_8000_points() -> None:
     p = Player()
-    unlocked = p.add_points(5000)
-    # Crossing the threshold for satoshi tier in one big jump should report it
+    p.add_run_score(8000)
+    unlocked = p.bank_run()
     assert C.Tier.SATOSHI_LASER in unlocked
+    assert p.permanent_tier == C.Tier.SATOSHI_LASER
 
 
-def test_player_powerup_activation() -> None:
+def test_powerup_is_insta_kill_damage() -> None:
     p = Player()
     assert not p.powerup_active
+    base_damage = p.damage_per_shot  # seashells = 1
+    assert base_damage == 1
     p.activate_powerup()
     assert p.powerup_active
-    assert p.effective_tier == C.Tier.SATOSHI_LASER  # power-up overrides tier
-    assert p.damage_per_shot == 10
-    # Tick past the duration; power-up should deactivate
+    assert p.effective_tier == C.Tier.SATOSHI_LASER  # ship shows Satoshi form
+    assert p.damage_per_shot == C.POWERUP_DAMAGE  # insta-kill
     p.tick_powerup(C.POWERUP_DURATION_SECONDS + 0.1)
     assert not p.powerup_active
+
+
+def test_satoshi_tier_damage_not_insta_kill() -> None:
+    """The permanent red-laser Satoshi tier is strong but NOT the insta-kill power-up."""
+    p = Player()
+    p.selected_tier = C.Tier.SATOSHI_LASER
+    assert p.damage_per_shot == 10  # normal tier damage, not POWERUP_DAMAGE
+    assert p.damage_per_shot < C.POWERUP_DAMAGE
 
 
 def test_level_config() -> None:
@@ -167,13 +192,13 @@ def test_profile_get_unlocked_tiers_only_seashells_at_start(tmp_path, monkeypatc
     assert unlocked == [C.Tier.SEASHELLS]
 
 
-def test_profile_get_unlocked_tiers_at_5000_includes_all(tmp_path, monkeypatch) -> None:
-    """At 5000 lifetime points, all 5 tiers are unlocked."""
+def test_profile_get_unlocked_tiers_at_max_includes_all(tmp_path, monkeypatch) -> None:
+    """At the top threshold, all 5 tiers are unlocked."""
     monkeypatch.chdir(tmp_path)
     from cantillon_crush.profile import create_profile
 
     p = create_profile("alice", "pw1234")
-    p.points_lifetime = 5000
+    p.points_lifetime = 8000
     unlocked = p.get_unlocked_tiers()
     assert C.Tier.SEASHELLS in unlocked
     assert C.Tier.SILVER in unlocked
@@ -188,7 +213,7 @@ def test_profile_select_tier_allows_lower_choice(tmp_path, monkeypatch) -> None:
     from cantillon_crush.profile import create_profile
 
     p = create_profile("alice", "pw1234")
-    p.points_lifetime = 5000  # all unlocked
+    p.points_lifetime = 8000  # all unlocked
     p.permanent_tier = C.Tier.SATOSHI_LASER.value
 
     # Player picks Silver for harder play despite having Satoshi laser unlocked
