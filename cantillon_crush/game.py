@@ -1277,6 +1277,11 @@ class GameEngine:
             for enemy in lvl.enemies[:]:
                 if enemy.get_rect().colliderect(proj_rect):
                     killed = enemy.take_damage(self.player.damage_per_shot)
+                    # Alien hits get a laser zap; standard enemies stay
+                    # silent (impact tick was annoying per playthrough).
+                    if enemy.enemy_type in (C.EnemyType.KARDASHEV_ALIEN,
+                                              C.EnemyType.KARDASHEV_SCATTER):
+                        audio.play_sfx("alien_laser")
                     if killed and enemy.quantum_bomb:
                         self._detonate_quantum(lvl)
                         if proj in lvl.player_projectiles:
