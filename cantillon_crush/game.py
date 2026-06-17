@@ -10,6 +10,7 @@ Flow:
 
 from __future__ import annotations
 
+import math
 import random
 from dataclasses import dataclass, field
 from enum import Enum
@@ -24,7 +25,7 @@ from cantillon_crush.enemies import spawn_enemy
 from cantillon_crush.input import KEY_ESCAPE, KEY_FIRE, KEY_LEFT, KEY_RIGHT
 from cantillon_crush.levels import get_level
 from cantillon_crush.milestones import MilestoneState, milestone_info, newly_met
-from cantillon_crush.player import Player
+from cantillon_crush.player import AttachmentSpark, Player
 from cantillon_crush.profile import (
     Profile, create_profile, list_profiles, login as do_login, profile_exists,
 )
@@ -40,6 +41,7 @@ class GameState(Enum):
     MAIN_MENU = "main_menu"
     CHARACTER_SELECT = "character_select"
     SKIN_SELECT = "skin_select"
+    ATTACHMENT_SELECT = "attachment_select"
     LEVEL_SELECT = "level_select"
     MILESTONES = "milestones"
     INFO = "info"
@@ -60,6 +62,7 @@ class Level:
     theme_key: str = ""
     enemies: list = field(default_factory=list)
     player_projectiles: list = field(default_factory=list)
+    sparks: list = field(default_factory=list)  # active AttachmentSpark instances
     energy_earned: int = 0
     spawn_timer: float = 0.0
     spawn_interval: float = ENEMY_SPAWN_INTERVAL_BASE
@@ -84,6 +87,7 @@ class GameEngine:
         self.current_level: Level | None = None
         self.pending_milestones: list = []
         self.skin_cursor: int = 0
+        self.attachment_cursor: int = 0
         self.title_elapsed: float = 0.0
         self.milestones_elapsed: float = 0.0
         # Toast queue — milestones can stack three deep when one run satisfies
@@ -130,6 +134,8 @@ class GameEngine:
         self.player.energy_lifetime = self.profile.energy_lifetime
         self.player.owned_skins = list(self.profile.owned_skins)
         self.player.skin = self.profile.selected_skin
+        self.player.owned_attachments = list(self.profile.owned_attachments)
+        self.player.attachment = self.profile.selected_attachment
         for tier in C.Tier:
             if tier.value == self.profile.permanent_tier:
                 self.player.permanent_tier = tier
@@ -143,6 +149,8 @@ class GameEngine:
         self.profile.energy_lifetime = self.player.energy_lifetime
         self.profile.owned_skins = list(self.player.owned_skins)
         self.profile.selected_skin = self.player.skin
+        self.profile.owned_attachments = list(self.player.owned_attachments)
+        self.profile.selected_attachment = self.player.attachment
         self.profile.permanent_tier = self.player.permanent_tier.value
         self.profile.selected_tier = self.player.selected_tier.value
         self.profile.save()
@@ -306,8 +314,11 @@ class GameEngine:
             elif key == pygame.K_3:
                 self._to(GameState.SKIN_SELECT)
             elif key == pygame.K_4:
-                self._to(GameState.MILESTONES)
+                self.attachment_cursor = 0
+                self._to(GameState.ATTACHMENT_SELECT)
             elif key == pygame.K_5:
+                self._to(GameState.MILESTONES)
+            elif key == pygame.K_6:
                 self._to(GameState.INFO)
             elif key == pygame.K_l:
                 # log out
@@ -348,6 +359,10 @@ class GameEngine:
 
         if s == GameState.SKIN_SELECT:
             self._handle_skin_select_key(key)
+            return True
+
+        if s == GameState.ATTACHMENT_SELECT:
+            self._handle_attachment_select_key(key)
             return True
 
         if s == GameState.INFO:
@@ -477,6 +492,43 @@ class GameEngine:
                     need = cost - self.player.energy_current
                     self.show_message(f"Need {need} more Energy", 2.0)
 
+    def _handle_attachment_select_key(self, key: int) -> None:
+        """Attachments screen: arrows move, Space buys/equips, Backspace removes."""
+        assert self.profile is not None and self.player is not None
+        n = len(C.ATTACHMENTS)
+        if key == KEY_ESCAPE:
+            self._to(GameState.MAIN_MENU)
+            return
+        if key in (KEY_LEFT, pygame.K_a, pygame.K_UP, pygame.K_w):
+            self.attachment_cursor = (self.attachment_cursor - 1) % n
+            return
+        if key in (KEY_RIGHT, pygame.K_d, pygame.K_DOWN, pygame.K_s):
+            self.attachment_cursor = (self.attachment_cursor + 1) % n
+            return
+        if key == pygame.K_BACKSPACE:
+            self.player.equip_attachment("")
+            self._save_profile()
+            self.show_message("Attachment Removed", 1.5)
+            return
+        if key in (KEY_FIRE, pygame.K_RETURN):
+            akey = C.ATTACHMENT_KEYS[self.attachment_cursor]
+            if akey in self.player.owned_attachments:
+                self.player.equip_attachment(akey)
+                self._save_profile()
+                self.show_message("Attachment Equipped", 1.5)
+            elif self.player.can_buy_attachment(akey):
+                self.player.buy_attachment(akey)
+                self.player.equip_attachment(akey)
+                self._save_profile()
+                self.queue_message(
+                    f"Attachment Unlocked: {C.ATTACHMENT_NAME[akey]}",
+                    2.0, C.STINKN_YELLOW)
+                self._check_milestones()
+            else:
+                cost = C.ATTACHMENT_COST[akey]
+                need = cost - self.player.energy_current
+                self.show_message(f"Need {need} more Energy", 2.0)
+
     def _handle_character_select_key(self, key: int) -> None:
         assert self.profile is not None and self.player is not None
         # [U] = spend Energy to unlock the next tier (and its level block).
@@ -603,20 +655,83 @@ class GameEngine:
 
         for proj in lvl.player_projectiles[:]:
             proj.update(dt)
+            # Emit attachment sparks along the projectile's flight path.
+            if proj.attachment and not proj.is_offscreen():
+                self._emit_sparks(proj, dt)
             if proj.is_offscreen():
                 lvl.player_projectiles.remove(proj)
+        for spark in lvl.sparks[:]:
+            spark.update(dt)
+            if spark.is_expired(C.BASE_WIDTH, C.BASE_HEIGHT):
+                lvl.sparks.remove(spark)
         for enemy in lvl.enemies[:]:
             enemy.update(dt, self.player.x)
             if enemy.is_offscreen(C.BASE_HEIGHT):
                 lvl.enemies.remove(enemy)
 
         self._handle_projectile_collisions()
+        self._handle_spark_collisions()
         self._handle_player_enemy_collisions()
 
         if lvl.enemies_remaining_to_spawn == 0 and not lvl.enemies:
             self._complete_level()
         if self.player.lives <= 0:
             self._game_over()
+
+    def _emit_sparks(self, proj, dt: float) -> None:
+        """Spawn radiating sparks off a projectile based on its attachment."""
+        assert self.current_level is not None and self.player is not None
+        a = proj.attachment
+        rate = C.ATTACHMENT_EMIT_PER_SEC.get(a, 0.0)
+        if rate <= 0:
+            return
+        proj.emit_timer += dt
+        interval = 1.0 / rate
+        # Cap how many sparks we emit per frame so dt spikes don't flood.
+        burst = 0
+        while proj.emit_timer >= interval and burst < 3:
+            proj.emit_timer -= interval
+            burst += 1
+            speed = C.ATTACHMENT_SPEED.get(a, 240.0)
+            lifetime = C.ATTACHMENT_LIFETIME.get(a, 0.6)
+            damage = self.player.attachment_spark_damage()
+            # Fan: one spark to each side, alternating angle.
+            for sgn in (-1.0, 1.0):
+                ang = sgn * (35 + random.uniform(-15, 15))  # degrees from vertical
+                rad = math.radians(ang)
+                vx = speed * math.sin(rad)
+                vy = -speed * math.cos(rad) * 0.4  # mostly sideways, slight upward
+                spark = AttachmentSpark(
+                    x=proj.x, y=proj.y, vx=vx, vy=vy,
+                    attachment=a, damage=damage, lifetime=lifetime,
+                    angle=random.uniform(0, 360),
+                    spin=random.uniform(-540, 540),
+                )
+                self.current_level.sparks.append(spark)
+
+    def _handle_spark_collisions(self) -> None:
+        """Sparks deal `damage` to any enemy they touch, then despawn."""
+        assert self.current_level is not None and self.player is not None
+        lvl = self.current_level
+        for spark in lvl.sparks[:]:
+            srect = pygame.Rect(int(spark.x) - 8, int(spark.y) - 8, 16, 16)
+            for enemy in lvl.enemies[:]:
+                if enemy.get_rect().colliderect(srect):
+                    killed = enemy.take_damage(spark.damage)
+                    if killed:
+                        if enemy.quantum_bomb:
+                            self._detonate_quantum(lvl)
+                        elif enemy.orange_glow:
+                            self.player.activate_powerup()
+                            self.show_message("ORANGE LASER!", 1.5)
+                        gained = C.energy_per_kill(lvl.level_number)
+                        lvl.energy_earned += gained
+                        self.player.add_run_energy(gained)
+                        if enemy in lvl.enemies:
+                            lvl.enemies.remove(enemy)
+                    if spark in lvl.sparks:
+                        lvl.sparks.remove(spark)
+                    break
 
     def _handle_projectile_collisions(self) -> None:
         assert self.current_level is not None and self.player is not None
@@ -706,6 +821,7 @@ class GameEngine:
             GameState.SKIN_SELECT: self._draw_skin_select,
             GameState.LEVEL_SELECT: self._draw_level_select,
             GameState.MILESTONES: self._draw_milestones,
+            GameState.ATTACHMENT_SELECT: self._draw_attachment_select,
             GameState.INFO: self._draw_info,
             GameState.LEVEL_PLAYING: self._draw_level,
             GameState.LEVEL_COMPLETE: self._draw_level_complete,
@@ -804,9 +920,10 @@ class GameEngine:
             True, (120, 220, 160)), sh // 4 + 106)
         y = sh // 2 - 10
         for text in ("[1] Select Level", "[2] Currency", "[3] Skins",
-                     "[4] Milestones", "[5] Guide", "[L] Log out", "[Q] Quit"):
+                     "[4] Attachments", "[5] Milestones", "[6] Guide",
+                     "[L] Log out", "[Q] Quit"):
             self._center(self.font_med.render(text, True, C.WHITE), y)
-            y += 36
+            y += 32
         skin_label = C.SKIN_NAME[self.player.skin] if self.player.skin else "default"
         self._center(self.font_small.render(
             f"Currency: {C.CURRENCY_NAME[self.player.selected_tier]}    Skin: {skin_label}",
@@ -859,6 +976,70 @@ class GameEngine:
         desc = C.SKIN_DESC.get(fkey, "")
         self._center(self.font_med.render(fname, True, C.BITCOIN_ORANGE), sh - 70)
         self._wrap_text(desc, 60, sh - 48, sw - 120, (210, 210, 210), center_x=sw // 2)
+
+    def _draw_attachment_select(self) -> None:
+        """Attachments screen: 3 cards, locked = LOCKED + cost, owned = OWNED + Equip."""
+        sw, sh = self.screen.get_size()
+        assert self.profile is not None and self.player is not None
+        self._center(self.font_big.render("Attachments", True, C.BITCOIN_ORANGE), 60)
+        self._center(self.font_small.render(
+            f"Energy: {self.player.energy_current}    "
+            "Radiate sparks off your shots — each hits for a % of your ammo's damage.",
+            True, (200, 200, 200)), 102)
+
+        cols = len(C.ATTACHMENTS)
+        card_w, card_h = 320, 320
+        gap = 24
+        grid_w = cols * card_w + (cols - 1) * gap
+        start_x = (sw - grid_w) // 2
+        y = 140
+
+        for i, (key, name, cost, mult, _r, _t, _s, color, desc) in enumerate(C.ATTACHMENTS):
+            x = start_x + i * (card_w + gap)
+            is_cursor = (i == self.attachment_cursor)
+            is_owned = key in self.player.owned_attachments
+            is_equipped = (self.player.attachment == key)
+            border = C.BITCOIN_ORANGE if is_cursor else (
+                C.GOLD_YELLOW if is_equipped else (C.WHITE if is_owned else (90, 90, 100)))
+            pygame.draw.rect(self.screen, (28, 26, 36), (x, y, card_w, card_h))
+            pygame.draw.rect(self.screen, border, (x, y, card_w, card_h),
+                             3 if is_cursor else 1)
+            cx_card = x + card_w // 2
+
+            # Demo sparks fanning out so the player sees what they're buying.
+            for ang in (-50, -25, 0, 25, 50):
+                spark = sprites.attachment_spark_sprite(key, 40, ang)
+                rect = spark.get_rect(center=(cx_card + int(ang * 1.6), y + 110))
+                self.screen.blit(spark, rect)
+
+            nm = self.font_med.render(name, True, color if is_owned else (220, 220, 220))
+            self.screen.blit(nm, nm.get_rect(center=(cx_card, y + 180)))
+            mult_pct = f"{int(round(mult * 100))}% of ammo damage"
+            self.screen.blit(self.font_small.render(mult_pct, True, (200, 200, 120)),
+                             self.font_small.render(mult_pct, True, (200, 200, 120))
+                             .get_rect(center=(cx_card, y + 210)))
+            self._wrap_text(desc, x + 18, y + 232, card_w - 36, (200, 200, 200),
+                            center_x=cx_card)
+
+            # Status / cost line.
+            if is_equipped:
+                status = "EQUIPPED"
+                color_status = C.GOLD_YELLOW
+            elif is_owned:
+                status = "[Space] equip"
+                color_status = C.WHITE
+            else:
+                status = f"LOCKED — {cost} Energy"
+                color_status = (220, 160, 100) if self.player.energy_current >= cost else (200, 100, 100)
+            ss = self.font_small.render(status, True, color_status)
+            self.screen.blit(ss, ss.get_rect(center=(cx_card, y + card_h - 16)))
+
+        equipped_name = (C.ATTACHMENT_NAME[self.player.attachment]
+                         if self.player.attachment else "(none)")
+        self._center(self.font_small.render(
+            f"Equipped: {equipped_name}    "
+            "[arrows] move  [Space] buy/equip  [Backspace] remove  [Esc] back",
+            True, (180, 180, 180)), sh - 28)
 
     def _draw_milestones(self) -> None:
         sw, sh = self.screen.get_size()
@@ -1113,6 +1294,10 @@ class GameEngine:
         for p in lvl.player_projectiles:
             spr = sprites.projectile_sprite(p.tier, p.is_powerup)
             self.screen.blit(spr, spr.get_rect(center=(int(p.x), int(p.y))))
+        # Radiating attachment sparks (cannabis leaves / energy swords / etc.)
+        for spark in lvl.sparks:
+            spr = sprites.attachment_spark_sprite(spark.attachment, 18, spark.angle)
+            self.screen.blit(spr, spr.get_rect(center=(int(spark.x), int(spark.y))))
         self.player.draw(self.screen)
         self._draw_hud()
 
@@ -1137,7 +1322,10 @@ class GameEngine:
         self.screen.blit(lvls, (sw - lvls.get_width() - 10, 10))
         tname = self.font_small.render(lvl.theme_name, True, (150, 150, 160))
         self.screen.blit(tname, (sw - tname.get_width() - 10, 32))
-        eq = self.font_small.render(f"Firing: {C.CURRENCY_NAME[self.player.selected_tier]}", True, (200, 200, 100))
+        firing = f"Firing: {C.CURRENCY_NAME[self.player.selected_tier]}"
+        if self.player.attachment:
+            firing += f" + {C.ATTACHMENT_NAME[self.player.attachment]}"
+        eq = self.font_small.render(firing, True, (200, 200, 100))
         self.screen.blit(eq, (10, 34))
         if self.player.powerup_active:
             pu = self.font_small.render(f"ORANGE LASER {self.player.powerup_time_remaining:.1f}s", True, C.BITCOIN_ORANGE)

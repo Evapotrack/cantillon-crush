@@ -129,6 +129,8 @@ class Profile:
     energy_lifetime: int = 0                       # lifetime Energy earned
     owned_skins: list = field(default_factory=list)  # purchased skin keys
     selected_skin: str = ""                        # equipped skin key ("" = tier sprite)
+    owned_attachments: list = field(default_factory=list)  # purchased attachment keys
+    selected_attachment: str = ""                  # equipped attachment ("" = none)
     milestones_met: list = field(default_factory=list)  # achievement keys earned
     highest_level_completed: int = 0
     run_history: list = field(default_factory=list)
@@ -163,11 +165,14 @@ class Profile:
                         legacy_energy_total if legacy_energy_total else legacy_balance)
         data.setdefault("owned_skins", [])
         data.setdefault("selected_skin", "")
+        data.setdefault("owned_attachments", [])
+        data.setdefault("selected_attachment", "")
         data.setdefault("milestones_met", [])
         # Drop any other unexpected keys to avoid TypeError
         allowed = {
             "username", "password_hash", "permanent_tier", "selected_tier",
             "energy_current", "energy_lifetime", "owned_skins", "selected_skin",
+            "owned_attachments", "selected_attachment",
             "milestones_met", "highest_level_completed", "run_history", "settings",
         }
         data = {k: v for k, v in data.items() if k in allowed}

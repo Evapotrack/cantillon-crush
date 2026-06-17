@@ -17,7 +17,7 @@ from cantillon_crush.player import Player
 
 
 def test_version() -> None:
-    assert __version__ == "0.6.0"
+    assert __version__ == "0.7.0"
 
 
 def test_tier_config_completeness() -> None:
@@ -164,6 +164,40 @@ def test_max_tier_has_no_next_unlock() -> None:
     p.add_run_energy(100)
     p.bank_run()
     assert p.energy_current == 100  # still earns Energy at max tier
+
+
+def test_attachment_buy_equip_and_spark_damage() -> None:
+    p = Player()
+    cheapest = C.ATTACHMENT_KEYS[0]
+    # Need enough Energy.
+    p.add_run_energy(C.ATTACHMENT_COST[cheapest])
+    p.bank_run()
+    assert p.can_buy_attachment(cheapest)
+    assert p.buy_attachment(cheapest)
+    assert cheapest in p.owned_attachments
+    assert p.energy_current == 0
+    assert p.equip_attachment(cheapest)
+    assert p.attachment == cheapest
+    # Spark damage is mult * damage_per_shot, min 1.
+    expected = max(1, int(round(C.ATTACHMENT_DAMAGE_MULT[cheapest] * p.damage_per_shot)))
+    assert p.attachment_spark_damage() == expected
+
+
+def test_cannot_equip_unowned_attachment() -> None:
+    p = Player()
+    expensive = C.ATTACHMENT_KEYS[-1]
+    assert not p.equip_attachment(expensive)
+    # Empty key always allowed (removes equip).
+    assert p.equip_attachment("")
+    assert p.attachment == ""
+
+
+def test_attachment_tier_pricing_is_monotonic() -> None:
+    """Higher tiers cost more AND deal more damage per spark."""
+    costs = [C.ATTACHMENT_COST[k] for k in C.ATTACHMENT_KEYS]
+    mults = [C.ATTACHMENT_DAMAGE_MULT[k] for k in C.ATTACHMENT_KEYS]
+    assert costs == sorted(costs)
+    assert mults == sorted(mults)
 
 
 def test_skin_buying_is_explicit() -> None:

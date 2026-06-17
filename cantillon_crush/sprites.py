@@ -917,6 +917,100 @@ def binary_rain_layer(width: int, height: int, elapsed: float,
     return surf
 
 
+def attachment_spark_sprite(attachment_key: str, size: int = 18,
+                            angle_deg: float = 0.0) -> pygame.Surface:
+    """Return a small rotating spark sprite for the given attachment.
+
+    Cannabis leaf, energy sword, or flaming pirate sword. Rotated at angle_deg
+    so a fan of sparks reads as different orientations.
+    """
+    base_key = f"spark_base_{attachment_key}_{size}"
+    if base_key not in _SPRITE_CACHE:
+        s = size
+        surf = _new_surface(s, s)
+        cx = cy = s // 2
+
+        def f(v: float) -> int:
+            return int(v * s)
+
+        if attachment_key == "cannabis_leaves":
+            # Seven-pointed cannabis leaf — central vein + symmetric blades.
+            leaf = (90, 180, 70)
+            leaf_dk = (50, 130, 50)
+            ink = (20, 60, 25)
+            # Stem
+            pygame.draw.line(surf, leaf_dk, (cx, cy + f(0.40)), (cx, cy + f(0.10)), 2)
+            # Seven blades fanning upward.
+            for i, a in enumerate((-1.30, -0.85, -0.40, 0.0, 0.40, 0.85, 1.30)):
+                length = f(0.46) if abs(a) < 0.5 else (f(0.40) if abs(a) < 1.0 else f(0.30))
+                tip = (cx + int(length * math.sin(a)),
+                       cy + f(0.10) - int(length * math.cos(a)))
+                base_l = (cx + int(f(0.06) * math.cos(a)), cy + f(0.10))
+                base_r = (cx - int(f(0.06) * math.cos(a)), cy + f(0.10))
+                pygame.draw.polygon(surf, leaf, [base_l, tip, base_r])
+                pygame.draw.line(surf, leaf_dk, (cx, cy + f(0.10)), tip, 1)
+            # Center node + outline
+            pygame.draw.circle(surf, ink, (cx, cy + f(0.10)), max(1, f(0.04)))
+        elif attachment_key == "halo_sword":
+            # Cyan plasma blade — narrow rectangle with hot core + hilt.
+            blade = (140, 230, 255)
+            core = (240, 250, 255)
+            hilt = (180, 180, 200)
+            pygame.draw.rect(surf, blade, (cx - f(0.06), f(0.10), f(0.12), f(0.62)))
+            pygame.draw.rect(surf, core, (cx - f(0.02), f(0.10), f(0.04), f(0.62)))
+            # Crossguard
+            pygame.draw.rect(surf, hilt, (cx - f(0.18), f(0.72), f(0.36), f(0.06)))
+            # Grip
+            pygame.draw.rect(surf, (60, 60, 70), (cx - f(0.05), f(0.78), f(0.10), f(0.16)))
+            # Faint glow line
+            pygame.draw.rect(surf, (200, 240, 255), (cx - f(0.10), f(0.16), f(0.04), f(0.54)))
+        elif attachment_key == "pirate_sword":
+            # Curved cutlass blade with flame licks along the back.
+            blade = (220, 220, 230)
+            blade_dk = (140, 140, 155)
+            hilt = (90, 50, 20)
+            gold = C.GOLD_YELLOW
+            flame_out = (230, 80, 30)
+            flame_in = (255, 200, 60)
+            # Slight curve approximated with two arcs.
+            pygame.draw.polygon(surf, blade, [
+                (cx - f(0.04), f(0.10)),
+                (cx + f(0.06), f(0.10)),
+                (cx + f(0.10), f(0.70)),
+                (cx - f(0.04), f(0.70))])
+            pygame.draw.line(surf, blade_dk, (cx - f(0.04), f(0.10)),
+                             (cx - f(0.04), f(0.70)), 1)
+            # Crossguard + grip + pommel.
+            pygame.draw.rect(surf, gold, (cx - f(0.14), f(0.70), f(0.28), f(0.06)))
+            pygame.draw.rect(surf, hilt, (cx - f(0.05), f(0.76), f(0.10), f(0.14)))
+            pygame.draw.circle(surf, gold, (cx, f(0.92)), f(0.05))
+            # Flames licking along the blade's back edge (left side).
+            for i, y_frac in enumerate((0.20, 0.35, 0.50)):
+                fy = int(y_frac * size)
+                pygame.draw.polygon(surf, flame_out, [
+                    (cx - f(0.04), fy + f(0.06)),
+                    (cx - f(0.20), fy - f(0.02)),
+                    (cx - f(0.04), fy - f(0.08))])
+                pygame.draw.polygon(surf, flame_in, [
+                    (cx - f(0.04), fy + f(0.03)),
+                    (cx - f(0.13), fy),
+                    (cx - f(0.04), fy - f(0.05))])
+        else:
+            pygame.draw.circle(surf, (200, 200, 200), (cx, cy), max(2, f(0.30)))
+        _SPRITE_CACHE[base_key] = surf
+
+    base = _SPRITE_CACHE[base_key]
+    if angle_deg == 0:
+        return base
+    # Rotation cache so the spinning sparks stay cheap to draw.
+    rot_key = f"{base_key}_rot_{int(angle_deg) % 360}"
+    if rot_key in _SPRITE_CACHE:
+        return _SPRITE_CACHE[rot_key]
+    rot = pygame.transform.rotate(base, angle_deg)
+    _SPRITE_CACHE[rot_key] = rot
+    return rot
+
+
 def _stinkn_logo_path():
     """Return a Path to a user-supplied Stink'n logo if present, else None."""
     from pathlib import Path

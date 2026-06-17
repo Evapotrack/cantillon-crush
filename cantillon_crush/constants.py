@@ -295,6 +295,42 @@ MILESTONES = [
 ]
 MILESTONE_KEYS = [k for k, *_ in MILESTONES]
 
+# ─────────────────────────────────────────────────────────────────────────────
+# Ammo attachments — radiating sprites that fly off your shots in flight
+# ─────────────────────────────────────────────────────────────────────────────
+# An attachment doesn't replace your ammo; it ADDS a fan of small sprite
+# "sparks" that radiate off each projectile as it travels. Sparks deal
+#     damage_mult * player.damage_per_shot
+# on contact with enemies, then despawn. Bought with Energy (one-time
+# purchase per attachment). Only one can be equipped at a time.
+#
+# (key, display_name, energy_cost, damage_mult, spark_emit_per_sec,
+#  spark_lifetime_sec, spark_speed, spark_color, description)
+ATTACHMENTS = [
+    ("cannabis_leaves",
+     "Cannabis Leaves",
+     30_000, 0.50, 18.0, 0.55, 220, (110, 200, 90),
+     "Radiate small cannabis-leaf sparks. Half-damage attachment, entry tier."),
+    ("halo_sword",
+     "Halo Energy Sword",
+     150_000, 0.75, 14.0, 0.65, 260, (130, 220, 255),
+     "Radiate cyan energy-sword shards. Three-quarter-damage mid tier."),
+    ("pirate_sword",
+     "Flaming Pirate Sword",
+     500_000, 1.00, 10.0, 0.75, 300, (255, 170, 60),
+     "Radiate flaming cutlass sparks. Match your ammo's damage — top tier."),
+]
+ATTACHMENT_KEYS = [k for k, *_ in ATTACHMENTS]
+ATTACHMENT_NAME = {k: n for k, n, *_ in ATTACHMENTS}
+ATTACHMENT_COST = {k: c for k, _n, c, *_ in ATTACHMENTS}
+ATTACHMENT_DAMAGE_MULT = {k: m for k, _n, _c, m, *_ in ATTACHMENTS}
+ATTACHMENT_EMIT_PER_SEC = {k: r for k, _n, _c, _m, r, *_ in ATTACHMENTS}
+ATTACHMENT_LIFETIME = {k: t for k, _n, _c, _m, _r, t, *_ in ATTACHMENTS}
+ATTACHMENT_SPEED = {k: s for k, _n, _c, _m, _r, _t, s, *_ in ATTACHMENTS}
+ATTACHMENT_COLOR = {k: col for k, _n, _c, _m, _r, _t, _s, col, _d in ATTACHMENTS}
+ATTACHMENT_DESC = {k: d for k, _n, _c, _m, _r, _t, _s, _col, d in ATTACHMENTS}
+
+
 # Laser-eye Satoshi (final tier) — finite-pierce, not infinite
 LASER_PIERCE_MAX = 5  # max enemies penetrated per beam-shot
 

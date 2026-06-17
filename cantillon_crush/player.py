@@ -32,12 +32,42 @@ class Projectile:
     speed: float = 720.0
     pierces_remaining: int = 1
     is_powerup: bool = False    # True = temporary orange insta-kill beam
+    # Attachment radiator state — the projectile periodically emits sparks
+    # (cannabis leaves, energy swords, etc.) while in flight.
+    attachment: str = ""        # attachment key ("" = none)
+    emit_timer: float = 0.0     # accumulator used by the game engine
 
     def update(self, dt: float) -> None:
         self.y -= self.speed * dt
 
     def is_offscreen(self) -> bool:
         return self.y < -20
+
+
+@dataclass
+class AttachmentSpark:
+    """A single radiating spark spawned off a projectile in flight."""
+
+    x: float
+    y: float
+    vx: float
+    vy: float
+    attachment: str
+    damage: int                 # 0.5 / 0.75 / 1.0 * player.damage_per_shot at spawn
+    lifetime: float
+    angle: float = 0.0          # rotation in degrees, ticked each frame
+    spin: float = 0.0           # degrees per second
+
+    def update(self, dt: float) -> None:
+        self.x += self.vx * dt
+        self.y += self.vy * dt
+        self.lifetime -= dt
+        self.angle = (self.angle + self.spin * dt) % 360.0
+
+    def is_expired(self, screen_w: int, screen_h: int) -> bool:
+        return (self.lifetime <= 0 or
+                self.x < -40 or self.x > screen_w + 40 or
+                self.y < -40 or self.y > screen_h + 40)
 
 
 _TIER_ORDER = list(C.Tier)
@@ -62,6 +92,8 @@ class Player:
     run_energy: int = 0                          # Energy earned this run (banked at level end)
     owned_skins: list = field(default_factory=list)  # purchased skin keys
     skin: str = ""                              # equipped cosmetic skin key ("" = tier sprite)
+    owned_attachments: list = field(default_factory=list)  # purchased attachment keys
+    attachment: str = ""                        # equipped attachment ("" = none)
     lives: int = field(default_factory=lambda: C.PLAYER_START_LIVES)
     powerup_active: bool = False
     powerup_time_remaining: float = 0.0
@@ -121,6 +153,37 @@ class Player:
         self.owned_skins.append(skin_key)
         return True
 
+    # ─── Attachments (radiating sparks bought with Energy) ──────────────
+
+    def can_buy_attachment(self, key: str) -> bool:
+        if key in self.owned_attachments:
+            return False
+        cost = C.ATTACHMENT_COST.get(key)
+        if cost is None:
+            return False
+        return self.energy_current >= cost
+
+    def buy_attachment(self, key: str) -> bool:
+        if not self.can_buy_attachment(key):
+            return False
+        self.energy_current -= C.ATTACHMENT_COST[key]
+        self.owned_attachments.append(key)
+        return True
+
+    def equip_attachment(self, key: str) -> bool:
+        """Equip an owned attachment, or '' to remove. Returns True on success."""
+        if key and key not in self.owned_attachments:
+            return False
+        self.attachment = key
+        return True
+
+    def attachment_spark_damage(self) -> int:
+        """Damage a single radiated spark deals. 0 when no attachment equipped."""
+        if not self.attachment:
+            return 0
+        mult = C.ATTACHMENT_DAMAGE_MULT.get(self.attachment, 0.0)
+        return max(1, int(round(mult * self.damage_per_shot)))
+
     # ─── Combat queries ──────────────────────────────────────────────────
 
     @property
@@ -170,12 +233,15 @@ class Player:
             proj = Projectile(
                 x=self.x, y=self.y - 20, tier=C.Tier.SATOSHI_LASER,
                 pierces_remaining=C.POWERUP_PIERCE, is_powerup=True,
+                attachment=self.attachment,
             )
             self.powerup_shots_remaining -= 1
         else:
             tier = self.selected_tier
             pierces = C.LASER_PIERCE_MAX if tier == C.Tier.SATOSHI_LASER else 1
-            proj = Projectile(x=self.x, y=self.y - 20, tier=tier, pierces_remaining=pierces)
+            proj = Projectile(x=self.x, y=self.y - 20, tier=tier,
+                              pierces_remaining=pierces,
+                              attachment=self.attachment)
         return [proj]
 
     def take_hit(self) -> bool:
