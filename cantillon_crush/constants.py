@@ -486,7 +486,7 @@ BANKER_PHRASES: dict[BankerArchetype, tuple[str, ...]] = {
         "Stimulate the economy!",
         "Helicopter money",
         "QE Infinity",
-        "Quantitative Easy",
+        "Quantitative Easing",
         "Bazooka time",
         "Whatever it takes",
         "Liquidity injection",

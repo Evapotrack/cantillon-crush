@@ -54,6 +54,17 @@ class GameState(Enum):
 ENEMY_SPAWN_INTERVAL_BASE = 1.4
 
 
+# One-line historical taglines shown under the focused card on the Currency
+# screen. Kept short so they don't crowd the cards.
+_TIER_TAGLINE = {
+    C.Tier.SEASHELLS:     "Cowrie shells — first non-state currency (~1200 BCE)",
+    C.Tier.SILVER:        "Silver — Sumerian standard (~3000 BCE); Lydian coinage 600 BCE",
+    C.Tier.GOLD:          "Gold — Egyptian shekels (~1500 BCE); Lydian coinage 600 BCE",
+    C.Tier.BITCOIN:       "Bitcoin — Genesis Block, January 3, 2009",
+    C.Tier.SATOSHI_LASER: "Laser Eyes — Feb 2021 #LaserRayUntil100k meme",
+}
+
+
 @dataclass
 class Level:
     level_number: int
@@ -89,6 +100,10 @@ class GameEngine:
         self.pending_milestones: list = []
         self.skin_cursor: int = 0
         self.attachment_cursor: int = 0
+        # Character Select tier cursor + a flag for the unlock-confirmation
+        # overlay (Y/N) added 2026-06-17 (v0.13.3).
+        self.tier_cursor: int = 0
+        self.pending_unlock_confirm: bool = False
         self.title_elapsed: float = 0.0
         self.milestones_elapsed: float = 0.0
         # Toast queue — milestones can stack three deep when one run satisfies
@@ -310,10 +325,22 @@ class GameEngine:
             self._save_profile()
             return False
         if event.type == pygame.MOUSEBUTTONDOWN:
-            # Click to proceed past the title screen
+            # Click to proceed past the title screen.
             if self.state == GameState.TITLE:
                 self.profiles_list = list_profiles()
                 self._to(GameState.PROFILE_SELECT)
+                return True
+            # Click a tier card on the Currency screen to focus it. Second
+            # click on the focused card acts on it (equip/unlock).
+            if self.state == GameState.CHARACTER_SELECT:
+                rects = getattr(self, "_tier_card_rects", [])
+                for i, rect in enumerate(rects):
+                    if rect.collidepoint(event.pos):
+                        if self.tier_cursor == i:
+                            self._act_on_tier_cursor()
+                        else:
+                            self.tier_cursor = i
+                        break
             return True
         if event.type == pygame.KEYDOWN:
             return self._handle_keydown(event)
@@ -379,6 +406,10 @@ class GameEngine:
                     max(1, self.profile.highest_level_completed + 1))
                 self._to(GameState.LEVEL_SELECT)
             elif key == pygame.K_2:
+                # Default the cursor to the currently-equipped tier.
+                tiers = list(C.Tier)
+                self.tier_cursor = tiers.index(self.player.selected_tier)
+                self.pending_unlock_confirm = False
                 self._to(GameState.CHARACTER_SELECT)
             elif key == pygame.K_3:
                 self._to(GameState.SKIN_SELECT)
@@ -444,7 +475,9 @@ class GameEngine:
             return True
 
         if s == GameState.CHARACTER_SELECT:
-            if key == KEY_ESCAPE:
+            # Esc cancels a pending confirmation; only backs out of the
+            # screen entirely when no confirmation is open.
+            if key == KEY_ESCAPE and not self.pending_unlock_confirm:
                 self._to(GameState.MAIN_MENU)
                 return True
             self._handle_character_select_key(key)
@@ -650,55 +683,85 @@ class GameEngine:
                 self.show_message(f"Need {need} more Energy", 2.0)
 
     def _handle_character_select_key(self, key: int) -> None:
+        """Arrow-key tier navigation + Enter to act + Y/N confirmation
+        before spending Energy on a tier unlock (v0.13.3)."""
         assert self.profile is not None and self.player is not None
-        # [U] = spend Energy to unlock the next tier (and its level block).
-        if key == pygame.K_u:
-            self._try_unlock_next_tier()
+        tiers = list(C.Tier)
+
+        # Pending confirmation overlay intercepts input first.
+        if self.pending_unlock_confirm:
+            if key in (pygame.K_y, KEY_FIRE, pygame.K_RETURN):
+                self.pending_unlock_confirm = False
+                self._commit_unlock_next_tier()
+            elif key in (pygame.K_n, KEY_ESCAPE):
+                self.pending_unlock_confirm = False
+                self.show_message("Unlock cancelled", 1.2)
             return
+
+        # Number keys still work as direct shortcuts (1-5 = direct equip
+        # if unlocked). Backward compatible with v0.13.2 muscle memory.
         tier_keys = {
-            pygame.K_1: C.Tier.SEASHELLS, pygame.K_2: C.Tier.SILVER,
-            pygame.K_3: C.Tier.GOLD, pygame.K_4: C.Tier.BITCOIN,
-            pygame.K_5: C.Tier.SATOSHI_LASER,
+            pygame.K_1: 0, pygame.K_2: 1, pygame.K_3: 2,
+            pygame.K_4: 3, pygame.K_5: 4,
         }
-        if key not in tier_keys:
+        if key in tier_keys:
+            self.tier_cursor = tier_keys[key]
+            self._act_on_tier_cursor()
             return
-        tier = tier_keys[key]
-        # Read from the live Player snapshot so this matches what the draw
-        # shows (closes code-review #4 — v0.9.2 fixed this on the draw side
-        # but left the handler reading the Profile snapshot, which lags one
-        # save cycle behind the Player).
+
+        # Arrow-key navigation.
+        if key in (pygame.K_LEFT, pygame.K_a):
+            self.tier_cursor = max(0, self.tier_cursor - 1)
+            return
+        if key in (pygame.K_RIGHT, pygame.K_d):
+            self.tier_cursor = min(len(tiers) - 1, self.tier_cursor + 1)
+            return
+
+        # Enter / Space = act on cursor.
+        if key in (KEY_FIRE, pygame.K_RETURN):
+            self._act_on_tier_cursor()
+
+    def _act_on_tier_cursor(self) -> None:
+        """Equip the focused tier if unlocked; else if it's the next
+        purchasable tier, raise the unlock-confirmation prompt."""
+        assert self.profile is not None and self.player is not None
+        tier = list(C.Tier)[self.tier_cursor]
+
         if tier in self.player.unlocked_tiers():
             self.player.selected_tier = tier
-            # Sync to profile directly; _save_profile will mirror it. Avoid
-            # profile.select_tier() because it validates against the stale
-            # profile snapshot rather than the live player state.
             self.profile.selected_tier = tier.value
             self._save_profile()
             self.show_message("Currency Saved", 1.5)
-        else:
-            # Only the *immediate* next tier is purchasable.
-            nxt = self.player.next_unlock_tier()
-            if tier == nxt:
-                self._try_unlock_next_tier()
-            else:
-                self.show_message(f"Unlock {C.CURRENCY_NAME[nxt]} first", 2.0)
+            return
 
-    def _try_unlock_next_tier(self) -> None:
+        nxt = self.player.next_unlock_tier()
+        if tier == nxt:
+            cost = self.player.next_unlock_cost()
+            if not self.player.can_unlock_next_tier():
+                need = cost - self.player.energy_current
+                self.show_message(f"Need {need} more Energy", 2.0)
+                return
+            # Raise the confirmation overlay; the draw routine reads
+            # pending_unlock_confirm and renders the Y/N prompt.
+            self.pending_unlock_confirm = True
+        else:
+            self.show_message(f"Unlock {C.CURRENCY_NAME[nxt]} first", 2.0)
+
+    def _commit_unlock_next_tier(self) -> None:
+        """Actually spend the Energy and unlock the next tier."""
         assert self.profile is not None and self.player is not None
         nxt = self.player.next_unlock_tier()
         if nxt is None:
-            self.show_message("All currencies unlocked", 1.5)
-            return
-        cost = self.player.next_unlock_cost()
-        if not self.player.can_unlock_next_tier():
-            need = cost - self.player.energy_current
-            self.show_message(f"Need {need} more Energy", 2.0)
             return
         self.player.unlock_next_tier()
         self._save_profile()
         self.queue_message(
             f"Currency Unlocked: {C.CURRENCY_NAME[nxt]} (+damage)",
             2.0, C.GOLD_YELLOW)
+        # Auto-equip the freshly unlocked tier for convenience.
+        self.player.selected_tier = nxt
+        self.profile.selected_tier = nxt.value
+        self._save_profile()
         self._check_milestones()
 
     # ─── continuous input ────────────────────────────────────────────────
@@ -1463,54 +1526,165 @@ class GameEngine:
 
     def _draw_character_select(self) -> None:
         sw, sh = self.screen.get_size()
-        self._center(self.font_med.render("Character Select", True, C.BITCOIN_ORANGE), 36)
         assert self.profile is not None and self.player is not None
-        # Read from the live Player so we don't depend on profile-sync ordering.
         unlocked = self.player.unlocked_tiers()
         tiers = list(C.Tier)
-        card_w = (sw - 80) // len(tiers)
-        card_h = 150
-        card_y = 80
-        for i, tier in enumerate(tiers):
-            x = 40 + i * card_w
-            is_unlocked = tier in unlocked
-            is_selected = tier == self.player.selected_tier
-            border = C.BITCOIN_ORANGE if is_selected else (C.WHITE if is_unlocked else (90, 90, 90))
-            pygame.draw.rect(self.screen, border, (x, card_y, card_w - 10, card_h), 2)
-            ccx = x + (card_w - 10) // 2
-            if is_unlocked:
-                preview = pygame.transform.scale(sprites.player_sprite(tier), (64, 64))
-                self.screen.blit(preview, preview.get_rect(center=(ccx, card_y + 50)))
-                self.screen.blit(self.font_small.render(f"[{i+1}] {C.CURRENCY_NAME[tier]}", True, C.WHITE),
-                                 self.font_small.render(f"[{i+1}] {C.CURRENCY_NAME[tier]}", True, C.WHITE).get_rect(center=(ccx, card_y + 110)))
-            else:
-                # LOCKED overlay — hide sprite + history
-                lock = pygame.Surface((card_w - 12, card_h - 4), pygame.SRCALPHA)
-                lock.fill((0, 0, 0, 200))
-                self.screen.blit(lock, (x + 1, card_y + 2))
-                locktxt = self.font_med.render("LOCKED", True, (200, 80, 80))
-                self.screen.blit(locktxt, locktxt.get_rect(center=(ccx, card_y + 50)))
-                cost = C.TIER_ENERGY_COST[tier]
-                # Show how to unlock; only the immediate next tier is buyable.
-                if tier == self.player.next_unlock_tier():
-                    line = f"Press [U] to unlock with {cost} Energy"
-                else:
-                    line = f"Unlock {C.CURRENCY_NAME[tier]} ({cost} Energy)"
-                self._wrap_text(line, x + 6, card_y + 80, card_w - 22,
-                                (200, 200, 200), center_x=ccx)
+        self.tier_cursor = max(0, min(len(tiers) - 1, self.tier_cursor))
 
-        # History panel for the equipped (unlocked) tier only
-        sel = self.player.selected_tier
-        if sel in unlocked:
-            h = TIER_HISTORY[sel]
-            y = card_y + card_h + 24
-            self.screen.blit(self.font_med.render(h.display_name, True, C.BITCOIN_ORANGE), (40, y))
-            y += 34
-            y = self._wrap_text(f"Began: {h.began}", 40, y, sw - 80, C.WHITE) + 8
-            y = self._wrap_text(f"Status: {h.ended}", 40, y, sw - 80, C.WHITE) + 8
-            y = self._wrap_text("Uses: " + "; ".join(h.uses[:3]), 40, y, sw - 80, (200, 220, 200)) + 8
-            self._wrap_text("Limits: " + "; ".join(h.limits[:3]), 40, y, sw - 80, (220, 200, 200))
-        self._center(self.font_small.render("Number = equip (unlocked only).  [Esc] back", True, (170, 170, 170)), sh - 24)
+        # ─── Header ────────────────────────────────────────────────────
+        title = self.font_big.render("Currency", True, C.BITCOIN_ORANGE)
+        self.screen.blit(title, title.get_rect(midtop=(sw // 2, 36)))
+        wallet_line = self.font_small.render(
+            f"Wallet: {self.player.energy_current} Energy",
+            True, (180, 220, 180))
+        self.screen.blit(wallet_line,
+                         wallet_line.get_rect(midtop=(sw // 2, 110)))
+
+        # ─── Card grid: 5 evenly-spaced cards, uniform layout ──────────
+        n = len(tiers)
+        gap = 16
+        card_w = (sw - 80 - (n - 1) * gap) // n
+        card_h = 200
+        card_y = 160
+        start_x = (sw - (n * card_w + (n - 1) * gap)) // 2
+        self._tier_card_rects: list[pygame.Rect] = []
+
+        for i, tier in enumerate(tiers):
+            x = start_x + i * (card_w + gap)
+            rect = pygame.Rect(x, card_y, card_w, card_h)
+            self._tier_card_rects.append(rect)
+            is_unlocked = tier in unlocked
+            is_equipped = (tier == self.player.selected_tier)
+            is_focused = (i == self.tier_cursor)
+
+            # Subtle card background (warm for focused).
+            bg = (50, 38, 18) if is_focused else (28, 26, 36)
+            pygame.draw.rect(self.screen, bg, rect)
+
+            # Single clear border state per card:
+            #   focused: thick orange    equipped: gold    locked: gray
+            #   unlocked-but-not-equipped: white
+            if is_focused:
+                pygame.draw.rect(self.screen, C.BITCOIN_ORANGE, rect, 4)
+            elif is_equipped:
+                pygame.draw.rect(self.screen, C.GOLD_YELLOW, rect, 3)
+            elif is_unlocked:
+                pygame.draw.rect(self.screen, (190, 190, 190), rect, 2)
+            else:
+                pygame.draw.rect(self.screen, (80, 80, 90), rect, 2)
+
+            ccx = x + card_w // 2
+
+            # Tier sprite — always visible, just dimmed when locked.
+            spr = pygame.transform.scale(sprites.player_sprite(tier), (80, 80))
+            if not is_unlocked:
+                dim = pygame.Surface((80, 80), pygame.SRCALPHA)
+                dim.fill((0, 0, 0, 140))
+                spr = spr.copy()
+                spr.blit(dim, (0, 0))
+            self.screen.blit(spr, spr.get_rect(center=(ccx, card_y + 60)))
+
+            # Name row — shrink-to-fit so wider names like "COWRIE SHELLS"
+            # don't overflow narrow cards.
+            name_color = C.WHITE if is_unlocked else (130, 130, 140)
+            name = self.font_med.render(
+                C.CURRENCY_NAME[tier].upper(), True, name_color)
+            if name.get_width() > card_w - 16:
+                scale = (card_w - 16) / name.get_width()
+                name = pygame.transform.scale(
+                    name, (int(name.get_width() * scale),
+                           int(name.get_height() * scale)))
+            self.screen.blit(name, name.get_rect(center=(ccx, card_y + 130)))
+
+            # State row: EQUIPPED / LOCKED / cost.
+            if is_equipped:
+                state = self.font_small.render("EQUIPPED", True, C.GOLD_YELLOW)
+            elif is_unlocked:
+                state = self.font_small.render("owned", True, (180, 180, 180))
+            else:
+                state = self.font_small.render(
+                    f"{C.TIER_ENERGY_COST[tier]} Energy",
+                    True, (220, 180, 100))
+            self.screen.blit(state, state.get_rect(center=(ccx, card_y + 168)))
+
+        # ─── One-line tagline strip for the focused tier ──────────────
+        focused_tier = tiers[self.tier_cursor]
+        tag = _TIER_TAGLINE.get(focused_tier, "")
+        if tag:
+            tag_y = card_y + card_h + 32
+            self._center(self.font_small.render(tag, True, (200, 200, 200)), tag_y)
+
+        # ─── Compact footer ───────────────────────────────────────────
+        next_tier = self.player.next_unlock_tier()
+        if next_tier is not None and focused_tier == next_tier and \
+                focused_tier not in unlocked:
+            action_hint = "[Enter] unlock"
+        elif focused_tier in unlocked and focused_tier != self.player.selected_tier:
+            action_hint = "[Enter] equip"
+        else:
+            action_hint = ""
+        bits = ["←/→ choose"]
+        if action_hint:
+            bits.append(action_hint)
+        bits.append("Esc back")
+        footer = "    ".join(bits)
+        self._center(self.font_small.render(footer, True, (160, 160, 160)),
+                     sh - 30)
+
+        # Confirmation modal sits on top of everything.
+        if self.pending_unlock_confirm:
+            self._draw_unlock_confirm_overlay()
+
+    def _draw_unlock_confirm_overlay(self) -> None:
+        sw, sh = self.screen.get_size()
+        assert self.player is not None
+        nxt = self.player.next_unlock_tier()
+        if nxt is None:
+            return
+        cost = self.player.next_unlock_cost()
+        wallet = self.player.energy_current
+
+        # Heavy dim so the screen beneath stops competing for attention.
+        dim = pygame.Surface((sw, sh), pygame.SRCALPHA)
+        dim.fill((0, 0, 0, 220))
+        self.screen.blit(dim, (0, 0))
+
+        # Modal panel — centered, generous padding.
+        panel_w, panel_h = min(640, sw - 80), 260
+        px = (sw - panel_w) // 2
+        py = (sh - panel_h) // 2
+        pygame.draw.rect(self.screen, (24, 22, 32), (px, py, panel_w, panel_h))
+        pygame.draw.rect(self.screen, C.BITCOIN_ORANGE,
+                         (px, py, panel_w, panel_h), 3)
+
+        # Top-line question.
+        q = self.font_med.render(
+            f"Unlock {C.CURRENCY_NAME[nxt].upper()}?",
+            True, C.BITCOIN_ORANGE)
+        self.screen.blit(q, q.get_rect(center=(sw // 2, py + 50)))
+
+        # Cost detail.
+        cost_line = self.font_med.render(
+            f"Spend {cost} Energy", True, C.WHITE)
+        self.screen.blit(cost_line,
+                         cost_line.get_rect(center=(sw // 2, py + 110)))
+
+        # Wallet-before/after, soft small text.
+        after = wallet - cost
+        sub = self.font_small.render(
+            f"wallet {wallet}  →  {after}",
+            True, (180, 180, 200))
+        self.screen.blit(sub, sub.get_rect(center=(sw // 2, py + 152)))
+
+        # Two big clear buttons.
+        confirm = self.font_med.render("[Y] Confirm",
+                                       True, (140, 230, 150))
+        cancel = self.font_med.render("[N] Cancel",
+                                      True, (230, 140, 140))
+        self.screen.blit(confirm,
+                         confirm.get_rect(midright=(sw // 2 - 24, py + 210)))
+        self.screen.blit(cancel,
+                         cancel.get_rect(midleft=(sw // 2 + 24, py + 210)))
 
     def _wrap_text(self, text, x, y, max_width, color, center_x=None) -> int:
         words = text.split()
