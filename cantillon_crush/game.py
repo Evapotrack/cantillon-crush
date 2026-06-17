@@ -347,7 +347,9 @@ class GameEngine:
             spawn_interval = max(
                 floor, (ENEMY_SPAWN_INTERVAL_BASE - (level_number - 1) * 0.07)
                 / C.GLOBAL_DIFFICULTY_MULT)
-            enemies_to_spawn = int(55 + level_number * 9)
+            # v0.13.43: bumped 55+9L -> 65+10L after L1/L2 too-easy report.
+            # L1: 64 -> 75, L17: 208 -> 235.
+            enemies_to_spawn = int(65 + level_number * 10)
             if in_laser_block:
                 enemies_to_spawn = int(enemies_to_spawn * C.LASER_BLOCK_COUNT_MULT)
             # Kardashev bonus level (L18): roughly double the spawn density
@@ -1090,22 +1092,20 @@ class GameEngine:
         self.show_message("UFO!", 1.0, (160, 230, 255))
 
     def _ufo_release_aliens(self, ufo: UFO) -> None:
-        """Drop a downward fan of scatter orbs from the UFO's belly."""
+        """Drop actual alien enemies (not their projectiles) from the UFO
+        belly, spread across the mid-field. HP overridden to UFO_ALIEN_HP
+        so they're killable on every ammo tier — at base 8 HP a Kardashev
+        alien is unkillable on Seashells/Silver."""
         assert self.current_level is not None
-        import math as _m
-        SPEED = 280.0
         n = C.UFO_ALIEN_RELEASE_COUNT
+        # Fan the drop horizontally so the player can't camp one spot.
+        spread = 320
         for i in range(n):
-            # Fan from -45° to +45° from straight down.
-            angle_deg = -45 + (90 * i / max(1, n - 1))
-            rad = _m.radians(angle_deg)
-            vx = _m.sin(rad) * SPEED
-            vy = _m.cos(rad) * SPEED
-            orb = spawn_enemy(C.EnemyType.KARDASHEV_SCATTER,
-                              x=ufo.x, y=ufo.y + 20)
-            orb.vx = vx
-            orb.vy = vy
-            self.current_level.enemies.append(orb)
+            offset = -spread / 2 + (spread * i / max(1, n - 1))
+            alien = spawn_enemy(C.EnemyType.KARDASHEV_ALIEN,
+                                 x=ufo.x + offset, y=ufo.y + 30)
+            alien.hp = C.UFO_ALIEN_HP
+            self.current_level.enemies.append(alien)
 
     def _draw_world_events(self) -> None:
         """Draw asteroids + UFOs, including the asteroid's telegraph streak."""

@@ -495,6 +495,9 @@ UFO_SLIDE_SPEED = 240
 UFO_PAUSE_SEC = 1.6
 UFO_ALIEN_RELEASE_COUNT = 5
 UFO_HOVER_Y_FRAC = 0.30        # y position as fraction of screen height
+# UFO-dropped aliens spawn at reduced HP so they're killable on every tier
+# (a default 8-HP Kardashev alien is unkillable on Seashells/Silver).
+UFO_ALIEN_HP = 2
 
 # Quantum Bomb — a second, even rarer special dollar. Shooting it clears every
 # enemy on screen and pauses the banker's firing for a few seconds.
@@ -521,8 +524,10 @@ PLAYER_INVULN_AFTER_HIT = 1.5    # seconds of invincibility after hit
 #   v0.13.11: +5% more (cumulative 1.15) per same feedback.
 #   v0.13.12: +5% more (cumulative 1.20) — user can maintain a clear
 #             field on L17 with Bitcoin+Pirate Sword, so endgame still soft.
+#   v0.13.43: +4% more (cumulative 1.25) — new-profile L1/L2 testing
+#             still felt too soft per user playthrough on player3.
 # Knob it down for easier, up for harder; affects every level proportionally.
-GLOBAL_DIFFICULTY_MULT = 1.20
+GLOBAL_DIFFICULTY_MULT = 1.25
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Enemies (3 types per design spec)
