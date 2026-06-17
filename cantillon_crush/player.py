@@ -45,15 +45,22 @@ _TIER_ORDER = list(C.Tier)
 
 @dataclass
 class Player:
-    """The player ship + economy state."""
+    """The player ship + Energy economy state.
+
+    Energy is the single progression currency. `energy_current` is a spendable
+    wallet (spent to unlock ammo tiers + buy skins); `energy_lifetime` only ever
+    increases and drives milestones. Unlocking a tier also unlocks its block of
+    levels (see constants.LEVEL_TIER_BLOCKS).
+    """
 
     x: float = C.BASE_WIDTH / 2
     y: float = C.BASE_HEIGHT - 60
-    permanent_tier: C.Tier = C.Tier.SEASHELLS   # highest unlocked = currency you earn
+    permanent_tier: C.Tier = C.Tier.SEASHELLS   # highest unlocked tier (gates ammo + levels)
     selected_tier: C.Tier = C.Tier.SEASHELLS    # currently equipped (may be lower)
-    balance: int = 0                            # coins of permanent_tier toward next unlock
-    run_coins: int = 0                          # coins earned this run (banked at level end)
-    energy_total: int = 0                       # lifetime Energy points (for skins)
+    energy_current: int = 0                     # spendable Energy wallet
+    energy_lifetime: int = 0                     # lifetime Energy earned (milestones)
+    run_energy: int = 0                          # Energy earned this run (banked at level end)
+    owned_skins: list = field(default_factory=list)  # purchased skin keys
     skin: str = ""                              # equipped cosmetic skin key ("" = tier sprite)
     lives: int = field(default_factory=lambda: C.PLAYER_START_LIVES)
     powerup_active: bool = False
@@ -68,21 +75,51 @@ class Player:
 
     def next_unlock_tier(self) -> C.Tier | None:
         """The next tier to unlock (one above permanent_tier), or None if maxed."""
-        idx = _TIER_ORDER.index(self.permanent_tier)
-        if idx + 1 < len(_TIER_ORDER):
-            return _TIER_ORDER[idx + 1]
-        return None
+        return C.next_tier(self.permanent_tier)
 
     def next_unlock_cost(self) -> int | None:
+        """Energy cost to unlock the next tier, or None if maxed."""
         nxt = self.next_unlock_tier()
         if nxt is None:
             return None
-        return C.TIER_CONFIG[nxt][1]
+        return C.TIER_ENERGY_COST[nxt]
+
+    def can_unlock_next_tier(self) -> bool:
+        cost = self.next_unlock_cost()
+        return cost is not None and self.energy_current >= cost
+
+    def unlock_next_tier(self) -> C.Tier | None:
+        """Spend Energy to unlock the next tier (and its level block). Returns it."""
+        if not self.can_unlock_next_tier():
+            return None
+        nxt = self.next_unlock_tier()
+        self.energy_current -= C.TIER_ENERGY_COST[nxt]
+        self.permanent_tier = nxt
+        return nxt
 
     def unlocked_tiers(self) -> list[C.Tier]:
         """All tiers from Seashells up to and including permanent_tier."""
         idx = _TIER_ORDER.index(self.permanent_tier)
         return _TIER_ORDER[: idx + 1]
+
+    # ─── Skins (bought with Energy) ──────────────────────────────────────
+
+    def can_buy_skin(self, skin_key: str) -> bool:
+        if skin_key in self.owned_skins:
+            return False
+        if self.energy_current < C.SKIN_COST.get(skin_key, 1 << 60):
+            return False
+        if skin_key == C.MEWTWO_KEY:
+            return all(k in self.owned_skins for k in C.SKIN_KEYS if k != C.MEWTWO_KEY)
+        return True
+
+    def buy_skin(self, skin_key: str) -> bool:
+        """Spend Energy to buy a skin. Returns True on success."""
+        if not self.can_buy_skin(skin_key):
+            return False
+        self.energy_current -= C.SKIN_COST[skin_key]
+        self.owned_skins.append(skin_key)
+        return True
 
     # ─── Combat queries ──────────────────────────────────────────────────
 
@@ -150,33 +187,22 @@ class Player:
 
     # ─── Earning / banking ───────────────────────────────────────────────
 
-    def add_run_coins(self, amount: int = 1) -> None:
-        """Earn coins of the current currency this run (banked at level end)."""
-        self.run_coins += amount
+    def add_run_energy(self, amount: int = 1) -> None:
+        """Earn Energy this run (banked at level end). Caller passes scaled amount."""
+        self.run_energy += amount
 
-    def bank_run(self, bonus: int = 0) -> tuple[C.Tier | None, list[str]]:
-        """Bank this run's coins (+bonus). Returns (unlocked_tier, newly_unlocked_skins).
+    def bank_run(self, bonus: int = 0) -> int:
+        """Bank this run's Energy (+bonus) into both meters. Returns Energy earned.
 
-        Coins feed two meters: the spendable tier-ladder balance (spent to unlock
-        the next currency) and the monotonic Energy total (unlocks skins).
+        Earned Energy feeds the spendable wallet (energy_current) and the
+        monotonic lifetime total (energy_lifetime, for milestones). Unlocking
+        tiers / buying skins are now explicit spends, not automatic.
         """
-        earned = self.run_coins + bonus
-        self.run_coins = 0
-        before_energy = self.energy_total
-        self.energy_total += earned
-        self.balance += earned
-
-        unlocked_tier: C.Tier | None = None
-        nxt = self.next_unlock_tier()
-        cost = self.next_unlock_cost()
-        if nxt is not None and cost is not None and self.balance >= cost:
-            self.permanent_tier = nxt
-            self.balance = 0
-            unlocked_tier = nxt
-
-        before_skins = set(C.unlocked_skins(before_energy))
-        newly_skins = [k for k in C.unlocked_skins(self.energy_total) if k not in before_skins]
-        return unlocked_tier, newly_skins
+        earned = self.run_energy + bonus
+        self.run_energy = 0
+        self.energy_current += earned
+        self.energy_lifetime += earned
+        return earned
 
     # ─── Power-up ────────────────────────────────────────────────────────
 

@@ -114,15 +114,22 @@ _TIER_ORDER = list(C.Tier)
 
 @dataclass
 class Profile:
-    """In-memory profile model."""
+    """In-memory profile model.
+
+    Unified Energy economy: `energy_current` is a spendable wallet (spent on
+    ammo-tier unlocks + skins); `energy_lifetime` only ever increases (drives
+    milestones). Unlocking a tier also unlocks its block of levels.
+    """
 
     username: str
     password_hash: str
-    permanent_tier: str = C.Tier.SEASHELLS.value   # highest unlocked
+    permanent_tier: str = C.Tier.SEASHELLS.value   # highest unlocked tier
     selected_tier: str = C.Tier.SEASHELLS.value    # equipped currency
-    balance: int = 0                               # coins toward next unlock
-    energy_total: int = 0                          # lifetime Energy points (skins)
+    energy_current: int = 0                        # spendable Energy wallet
+    energy_lifetime: int = 0                       # lifetime Energy earned
+    owned_skins: list = field(default_factory=list)  # purchased skin keys
     selected_skin: str = ""                        # equipped skin key ("" = tier sprite)
+    milestones_met: list = field(default_factory=list)  # achievement keys earned
     highest_level_completed: int = 0
     run_history: list = field(default_factory=list)
     settings: dict = field(default_factory=dict)
@@ -141,21 +148,27 @@ class Profile:
             raise FileNotFoundError(f"No profile for {username}")
         with path.open("r", encoding="utf-8") as f:
             data = json.load(f)
-        # Migration: drop old fields, fill new ones
+        # Migrate from older schemas. Old "balance" was a sub-balance toward the
+        # next tier; old "energy_total" was the lifetime/skin counter. We fold
+        # both into the new spendable wallet so existing players don't lose
+        # progress, and seed lifetime from energy_total when present.
+        legacy_energy_total = int(data.pop("energy_total", 0) or 0)
+        legacy_balance = int(data.pop("balance", 0) or 0)
         data.pop("points_lifetime", None)
         if "selected_tier" not in data:
             data["selected_tier"] = data.get("permanent_tier", C.Tier.SEASHELLS.value)
-        if "balance" not in data:
-            data["balance"] = 0
-        if "energy_total" not in data:
-            data["energy_total"] = 0
-        if "selected_skin" not in data:
-            data["selected_skin"] = ""
+        data.setdefault("energy_current",
+                        legacy_energy_total if legacy_energy_total else legacy_balance)
+        data.setdefault("energy_lifetime",
+                        legacy_energy_total if legacy_energy_total else legacy_balance)
+        data.setdefault("owned_skins", [])
+        data.setdefault("selected_skin", "")
+        data.setdefault("milestones_met", [])
         # Drop any other unexpected keys to avoid TypeError
         allowed = {
             "username", "password_hash", "permanent_tier", "selected_tier",
-            "balance", "energy_total", "selected_skin",
-            "highest_level_completed", "run_history", "settings",
+            "energy_current", "energy_lifetime", "owned_skins", "selected_skin",
+            "milestones_met", "highest_level_completed", "run_history", "settings",
         }
         data = {k: v for k, v in data.items() if k in allowed}
         return cls(**data)
@@ -178,12 +191,16 @@ class Profile:
         self.selected_tier = tier.value
 
     def get_unlocked_skins(self) -> list[str]:
-        """Skin keys unlocked at the current Energy total."""
-        return C.unlocked_skins(self.energy_total)
+        """Skin keys this profile has purchased."""
+        return list(self.owned_skins)
+
+    def get_unlocked_levels(self) -> list[int]:
+        """Level numbers playable given the highest unlocked tier."""
+        return C.unlocked_levels(self._permanent_tier_enum())
 
     def select_skin(self, skin_key: str) -> None:
-        """Equip a skin ('' = default tier sprite). Raises if locked."""
-        if skin_key and skin_key not in self.get_unlocked_skins():
+        """Equip a skin ('' = default tier sprite). Raises if not owned."""
+        if skin_key and skin_key not in self.owned_skins:
             raise ValueError(f"Skin {skin_key} is not unlocked yet")
         self.selected_skin = skin_key
 

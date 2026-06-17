@@ -23,6 +23,7 @@ from cantillon_crush.bankers import Banker
 from cantillon_crush.enemies import spawn_enemy
 from cantillon_crush.input import KEY_ESCAPE, KEY_FIRE, KEY_LEFT, KEY_RIGHT
 from cantillon_crush.levels import get_level
+from cantillon_crush.milestones import MilestoneState, milestone_info, newly_met
 from cantillon_crush.player import Player
 from cantillon_crush.profile import (
     Profile, create_profile, list_profiles, login as do_login, profile_exists,
@@ -40,6 +41,7 @@ class GameState(Enum):
     CHARACTER_SELECT = "character_select"
     SKIN_SELECT = "skin_select"
     LEVEL_SELECT = "level_select"
+    MILESTONES = "milestones"
     INFO = "info"
     LEVEL_PLAYING = "level_playing"
     LEVEL_COMPLETE = "level_complete"
@@ -57,7 +59,7 @@ class Level:
     theme_key: str = ""
     enemies: list = field(default_factory=list)
     player_projectiles: list = field(default_factory=list)
-    coins_earned: int = 0
+    energy_earned: int = 0
     spawn_timer: float = 0.0
     spawn_interval: float = ENEMY_SPAWN_INTERVAL_BASE
     enemies_remaining_to_spawn: int = 20
@@ -71,12 +73,15 @@ class GameEngine:
         self.profile: Profile | None = None
         self.player: Player | None = None
         self.current_level: Level | None = None
-        self.pending_unlock: C.Tier | None = None
-        self.pending_skins: list = []
+        self.pending_milestones: list = []
         self.skin_cursor: int = 0
         self.title_elapsed: float = 0.0
+        # Toast queue — milestones can stack three deep when one run satisfies
+        # several at once; each pops in turn for `duration` seconds.
+        self.toast_queue: list[tuple[str, float, tuple[int, int, int]]] = []
         self.message: str = ""
         self.message_timer: float = 0.0
+        self.message_color: tuple[int, int, int] = C.BITCOIN_ORANGE
         # Login flow state
         self.profiles_list: list[str] = []
         self.entry_username: str = ""
@@ -93,15 +98,27 @@ class GameEngine:
     def _to(self, s: GameState) -> None:
         self.state = s
 
-    def show_message(self, text: str, duration: float = 2.0) -> None:
+    def show_message(self, text: str, duration: float = 2.0,
+                     color: tuple[int, int, int] = C.BITCOIN_ORANGE) -> None:
+        """Show a toast immediately, replacing any active one."""
         self.message = text
         self.message_timer = duration
+        self.message_color = color
+
+    def queue_message(self, text: str, duration: float = 2.0,
+                      color: tuple[int, int, int] = C.BITCOIN_ORANGE) -> None:
+        """Append a toast to the queue (drains one at a time as each expires)."""
+        if not self.message:
+            self.show_message(text, duration, color)
+        else:
+            self.toast_queue.append((text, duration, color))
 
     def _init_player_from_profile(self) -> None:
         assert self.profile is not None
         self.player = Player()
-        self.player.balance = self.profile.balance
-        self.player.energy_total = self.profile.energy_total
+        self.player.energy_current = self.profile.energy_current
+        self.player.energy_lifetime = self.profile.energy_lifetime
+        self.player.owned_skins = list(self.profile.owned_skins)
         self.player.skin = self.profile.selected_skin
         for tier in C.Tier:
             if tier.value == self.profile.permanent_tier:
@@ -112,12 +129,35 @@ class GameEngine:
     def _save_profile(self) -> None:
         if self.profile is None or self.player is None:
             return
-        self.profile.balance = self.player.balance
-        self.profile.energy_total = self.player.energy_total
+        self.profile.energy_current = self.player.energy_current
+        self.profile.energy_lifetime = self.player.energy_lifetime
+        self.profile.owned_skins = list(self.player.owned_skins)
         self.profile.selected_skin = self.player.skin
         self.profile.permanent_tier = self.player.permanent_tier.value
         self.profile.selected_tier = self.player.selected_tier.value
         self.profile.save()
+
+    def _milestone_state(self) -> MilestoneState:
+        assert self.player is not None and self.profile is not None
+        return MilestoneState(
+            permanent_tier=self.player.permanent_tier,
+            owned_skins=frozenset(self.player.owned_skins),
+            energy_lifetime=self.player.energy_lifetime,
+            highest_level_completed=self.profile.highest_level_completed,
+        )
+
+    def _check_milestones(self) -> None:
+        """Detect newly-met milestones and queue a toast per strain candle."""
+        if self.profile is None or self.player is None:
+            return
+        already = set(self.profile.milestones_met)
+        new = newly_met(self._milestone_state(), already)
+        for key in new:
+            self.profile.milestones_met.append(key)
+            title, _desc, _strain = milestone_info(key)
+            self.queue_message(f"Milestone: {title}", 2.4, C.STINKN_YELLOW)
+        if new:
+            self._save_profile()
 
     def _finish_login(self, profile: Profile) -> None:
         self.profile = profile
@@ -146,11 +186,10 @@ class GameEngine:
         )
         self.player.x = C.BASE_WIDTH / 2
         self.player.y = C.BASE_HEIGHT - 60
-        self.player.run_coins = 0
+        self.player.run_energy = 0
         self.player.move_left = self.player.move_right = False
         self.player.lives = C.PLAYER_START_LIVES
         self.player.powerup_active = False
-        self.pending_unlock = None
         self._save_profile()  # auto-save when a level is selected/started
         self.show_message(f"Level {level_number}: {theme_name}", 2.2)
         self._to(GameState.LEVEL_PLAYING)
@@ -220,14 +259,18 @@ class GameEngine:
                 self._save_profile()
                 return False
             if key == pygame.K_1:
-                assert self.profile is not None
-                self.level_cursor = self.profile.highest_level_completed + 1
+                assert self.profile is not None and self.player is not None
+                self.level_cursor = min(
+                    C.highest_unlocked_level(self.player.permanent_tier),
+                    max(1, self.profile.highest_level_completed + 1))
                 self._to(GameState.LEVEL_SELECT)
             elif key == pygame.K_2:
                 self._to(GameState.CHARACTER_SELECT)
             elif key == pygame.K_3:
                 self._to(GameState.SKIN_SELECT)
             elif key == pygame.K_4:
+                self._to(GameState.MILESTONES)
+            elif key == pygame.K_5:
                 self._to(GameState.INFO)
             elif key == pygame.K_l:
                 # log out
@@ -239,8 +282,8 @@ class GameEngine:
             return True
 
         if s == GameState.LEVEL_SELECT:
-            assert self.profile is not None
-            max_level = self.profile.highest_level_completed + 1
+            assert self.profile is not None and self.player is not None
+            max_level = C.highest_unlocked_level(self.player.permanent_tier)
             if key == KEY_ESCAPE:
                 self._to(GameState.MAIN_MENU)
             elif key in (pygame.K_UP, KEY_RIGHT, pygame.K_w, pygame.K_d):
@@ -249,6 +292,11 @@ class GameEngine:
                 self.level_cursor = max(1, self.level_cursor - 1)          # toward older (bottom)
             elif key in (KEY_FIRE, pygame.K_RETURN):
                 self.start_level(self.level_cursor)
+            return True
+
+        if s == GameState.MILESTONES:
+            if key == KEY_ESCAPE:
+                self._to(GameState.MAIN_MENU)
             return True
 
         if s == GameState.SKIN_SELECT:
@@ -277,8 +325,13 @@ class GameEngine:
 
         if s == GameState.LEVEL_COMPLETE:
             if key == KEY_FIRE:
-                assert self.profile is not None
-                self.start_level(self.profile.highest_level_completed + 1)
+                assert self.profile is not None and self.player is not None
+                nxt_level = self.profile.highest_level_completed + 1
+                if nxt_level <= C.highest_unlocked_level(self.player.permanent_tier):
+                    self.start_level(nxt_level)
+                else:
+                    # Out of unlocked levels — back to menu so player can spend Energy.
+                    self._to(GameState.MAIN_MENU)
             elif key == KEY_ESCAPE:
                 self._to(GameState.MAIN_MENU)
             return True
@@ -357,19 +410,32 @@ class GameEngine:
             self.show_message("Default skin", 1.2)
         elif key in (KEY_FIRE, pygame.K_RETURN):
             skin_key = C.SKIN_KEYS[self.skin_cursor]
-            if skin_key in self.profile.get_unlocked_skins():
+            if skin_key in self.player.owned_skins:
                 self.player.skin = skin_key
                 self.profile.selected_skin = skin_key
                 self._save_profile()
                 self.show_message("Skin Saved", 1.5)
+            elif self.player.can_buy_skin(skin_key):
+                self.player.buy_skin(skin_key)
+                self._save_profile()
+                self.queue_message(
+                    f"Skin Unlocked: {C.SKIN_NAME[skin_key]}", 2.0, C.STINKN_YELLOW)
+                self._check_milestones()
             else:
                 cost = C.SKIN_COST[skin_key]
-                if skin_key == C.MEWTWO_KEY:
+                if skin_key == C.MEWTWO_KEY and not all(
+                        k in self.player.owned_skins for k in C.SKIN_KEYS if k != C.MEWTWO_KEY):
                     self.show_message("Unlock all other skins first", 2.0)
                 else:
-                    self.show_message(f"Locked - need {cost} Energy", 2.0)
+                    need = cost - self.player.energy_current
+                    self.show_message(f"Need {need} more Energy", 2.0)
 
     def _handle_character_select_key(self, key: int) -> None:
+        assert self.profile is not None and self.player is not None
+        # [U] = spend Energy to unlock the next tier (and its level block).
+        if key == pygame.K_u:
+            self._try_unlock_next_tier()
+            return
         tier_keys = {
             pygame.K_1: C.Tier.SEASHELLS, pygame.K_2: C.Tier.SILVER,
             pygame.K_3: C.Tier.GOLD, pygame.K_4: C.Tier.BITCOIN,
@@ -378,16 +444,36 @@ class GameEngine:
         if key not in tier_keys:
             return
         tier = tier_keys[key]
-        assert self.profile is not None and self.player is not None
         if tier in self.profile.get_unlocked_tiers():
             self.profile.select_tier(tier)
             self.player.selected_tier = tier
             self._save_profile()  # auto-save on currency selection
             self.show_message("Currency Saved", 1.5)
         else:
-            cost = C.TIER_CONFIG[tier][1]
-            prev = C.CURRENCY_NAME[C.PREV_TIER[tier]]
-            self.show_message(f"Locked - unlock with {cost} {prev}", 2.0)
+            # Only the *immediate* next tier is purchasable.
+            nxt = self.player.next_unlock_tier()
+            if tier == nxt:
+                self._try_unlock_next_tier()
+            else:
+                self.show_message(f"Unlock {C.CURRENCY_NAME[nxt]} first", 2.0)
+
+    def _try_unlock_next_tier(self) -> None:
+        assert self.profile is not None and self.player is not None
+        nxt = self.player.next_unlock_tier()
+        if nxt is None:
+            self.show_message("All currencies unlocked", 1.5)
+            return
+        cost = self.player.next_unlock_cost()
+        if not self.player.can_unlock_next_tier():
+            need = cost - self.player.energy_current
+            self.show_message(f"Need {need} more Energy", 2.0)
+            return
+        self.player.unlock_next_tier()
+        self._save_profile()
+        self.queue_message(f"Currency Unlocked: {C.CURRENCY_NAME[nxt]}", 2.0, C.GOLD_YELLOW)
+        lo, hi = C.LEVEL_TIER_BLOCKS[nxt]
+        self.queue_message(f"Levels {lo}-{hi} unlocked", 1.8, C.BITCOIN_ORANGE)
+        self._check_milestones()
 
     # ─── continuous input ────────────────────────────────────────────────
 
@@ -409,6 +495,9 @@ class GameEngine:
             self.message_timer -= dt
             if self.message_timer <= 0:
                 self.message = ""
+                if self.toast_queue:
+                    text, dur, color = self.toast_queue.pop(0)
+                    self.show_message(text, dur, color)
         if self.state == GameState.TITLE:
             self.title_elapsed += dt
         elif self.state == GameState.LEVEL_PLAYING:
@@ -489,8 +578,9 @@ class GameEngine:
                         self.player.activate_powerup()
                         self.show_message("ORANGE LASER!", 1.5)
                     if killed:
-                        lvl.coins_earned += 1
-                        self.player.add_run_coins(1)  # banked at level end
+                        gained = C.energy_per_kill(lvl.level_number)
+                        lvl.energy_earned += gained
+                        self.player.add_run_energy(gained)  # banked at level end
                         if enemy in lvl.enemies:
                             lvl.enemies.remove(enemy)
                     proj.pierces_remaining -= 1
@@ -501,9 +591,10 @@ class GameEngine:
 
     def _detonate_quantum(self, lvl) -> None:
         """Quantum Bomb: clear every enemy on screen (each counts) + freeze banker fire."""
+        gained_each = C.energy_per_kill(lvl.level_number)
         for _e in lvl.enemies:
-            lvl.coins_earned += 1
-            self.player.add_run_coins(1)
+            lvl.energy_earned += gained_each
+            self.player.add_run_energy(gained_each)
         lvl.enemies.clear()
         lvl.banker.firing_pause_timer = C.QUANTUM_PAUSE_SECONDS
         self.show_message("QUANTUM BOMB!", 1.8)
@@ -522,19 +613,17 @@ class GameEngine:
 
     def _complete_level(self) -> None:
         assert self.current_level is not None and self.profile is not None
-        self.pending_unlock, self.pending_skins = self.player.bank_run(C.LEVEL_COMPLETE_BONUS_COINS)
-        if self.pending_unlock is not None:
-            self.show_message("Currency Unlocked", 1.8)
-        elif self.pending_skins:
-            self.show_message("Skin Unlocked", 1.8)
+        self.player.bank_run(C.LEVEL_COMPLETE_BONUS_COINS)
         if self.current_level.level_number > self.profile.highest_level_completed:
             self.profile.highest_level_completed = self.current_level.level_number
         self._save_profile()
+        self._check_milestones()
         self._to(GameState.LEVEL_COMPLETE)
 
     def _game_over(self) -> None:
-        self.pending_unlock, self.pending_skins = self.player.bank_run(0)
+        self.player.bank_run(0)
         self._save_profile()
+        self._check_milestones()
         self._to(GameState.GAME_OVER)
 
     # ─── drawing ─────────────────────────────────────────────────────────
@@ -562,7 +651,7 @@ class GameEngine:
             self._draw_toast(self.message)
 
     def _draw_toast(self, text: str) -> None:
-        surf = self.font_med.render(text, True, C.BITCOIN_ORANGE)
+        surf = self.font_med.render(text, True, self.message_color)
         rect = surf.get_rect(center=(self.screen.get_width() // 2, 70))
         bg = pygame.Surface((rect.width + 24, rect.height + 12), pygame.SRCALPHA)
         bg.fill((0, 0, 0, 190))

@@ -93,6 +93,92 @@ CURRENCY_NAME = {
 # Bonus coins for completing a level (small; main earning is per-kill).
 LEVEL_COMPLETE_BONUS_COINS = 5
 
+# Tier ordering helpers.
+TIER_ORDER = list(Tier)
+TIER_RANK = {t: i for i, t in enumerate(TIER_ORDER)}
+
+
+def next_tier(tier: "Tier") -> "Tier | None":
+    """The tier one step above the given tier, or None at the top."""
+    i = TIER_RANK[tier]
+    return TIER_ORDER[i + 1] if i + 1 < len(TIER_ORDER) else None
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Unified Energy economy
+# ─────────────────────────────────────────────────────────────────────────────
+# Energy is the single progression currency. Every kill earns Energy (banked at
+# level end). Two meters:
+#   - Current Energy   : a spendable wallet (spent on ammo tiers + skins)
+#   - Lifetime Energy  : only ever increases (drives "Earned X" milestones)
+#
+# Spending Current Energy unlocks the next ammo/currency tier in sequence, and
+# unlocking a tier ALSO unlocks that tier's block of levels at the same time.
+
+# Energy per kill scales geometrically with level: round(BASE * GROWTH^(L-1)).
+# Higher-level enemies are worth meaningfully more so late-game runs grind faster.
+ENERGY_PER_KILL_BASE = 1
+ENERGY_PER_KILL_GROWTH = 1.25
+
+
+def energy_per_kill(level_number: int) -> int:
+    """Energy awarded for one kill at the given level. Always >= 1."""
+    if level_number < 1:
+        level_number = 1
+    val = ENERGY_PER_KILL_BASE * (ENERGY_PER_KILL_GROWTH ** (level_number - 1))
+    return max(1, round(val))
+
+# Energy cost to unlock each successive tier (Seashells is the free starting tier).
+TIER_ENERGY_COST = {
+    Tier.SEASHELLS: 0,
+    Tier.SILVER: 10_000,
+    Tier.GOLD: 50_000,
+    Tier.BITCOIN: 250_000,
+    Tier.SATOSHI_LASER: 1_000_000,
+}
+
+# Which block of levels each tier unlocks (inclusive level-number ranges).
+# Unlocking a tier opens its whole block at once.
+LEVEL_TIER_BLOCKS = {
+    Tier.SEASHELLS: (1, 3),
+    Tier.SILVER: (4, 7),
+    Tier.GOLD: (8, 10),
+    Tier.BITCOIN: (11, 14),
+    Tier.SATOSHI_LASER: (15, 17),
+}
+
+
+# Secret bonus level — unlocked by the Triple Crown milestone (all skins, all
+# levels, all ammo unlocked). Three caricatured Jekyll Island attendees shuffle
+# across the screen at once; orange-laser + quantum-bomb specials appear much
+# more often than usual to give the player a fighting chance.
+SECRET_LEVEL_NUMBER = 99
+SECRET_LEVEL_NAME = "The Creature from Jekyll Island"
+SECRET_LEVEL_EMBLEM = "jekyll"
+# SECRET_LEVEL_BANKERS is populated below, after BankerArchetype is defined.
+SECRET_POWERUP_PROBABILITY_MULT = 4.0     # orange laser dollars appear ~4x as often
+SECRET_QUANTUM_PROBABILITY_MULT = 4.0     # quantum bombs appear ~4x as often
+
+
+def tier_for_level(level_number: int) -> "Tier":
+    """Which tier's block a given level belongs to. Secret level uses the top."""
+    if level_number == SECRET_LEVEL_NUMBER:
+        return Tier.SATOSHI_LASER
+    for tier, (lo, hi) in LEVEL_TIER_BLOCKS.items():
+        if lo <= level_number <= hi:
+            return tier
+    return Tier.SATOSHI_LASER
+
+
+def highest_unlocked_level(permanent_tier: "Tier") -> int:
+    """Highest level number available given the highest unlocked tier."""
+    return LEVEL_TIER_BLOCKS[permanent_tier][1]
+
+
+def unlocked_levels(permanent_tier: "Tier") -> list[int]:
+    """All level numbers available given the highest unlocked tier."""
+    return list(range(1, highest_unlocked_level(permanent_tier) + 1))
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Skins (cosmetic) — unlocked with lifetime "Energy points" (total coins earned)
 # ─────────────────────────────────────────────────────────────────────────────
@@ -150,6 +236,64 @@ def unlocked_skins(energy: int) -> list[str]:
     if energy >= SKIN_COST[MEWTWO_KEY] and all(o in unlocked for o in others):
         unlocked.append(MEWTWO_KEY)
     return unlocked
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Milestones / Achievements — themed in honor of Stink'n (terpene candles)
+# ─────────────────────────────────────────────────────────────────────────────
+#
+# Each milestone is a Stink'n strain candle. The screen is branded with the
+# Stink'n logo and the header "In Honor of Stink'n".
+
+# Stink'n brand palette (from the logo: purple lettering + yellow flame)
+STINKN_PURPLE = (151, 122, 205)
+STINKN_PURPLE_DK = (104, 78, 158)
+STINKN_PURPLE_LT = (193, 170, 230)
+STINKN_YELLOW = (242, 221, 96)
+STINKN_INK = (28, 22, 34)
+
+# Filename of the user-supplied logo, dropped into assets/stinkn/. The loader
+# also accepts logo.png / logo.jpg as a fallback name.
+STINKN_LOGO_FILENAME = "647CA7A1-9BCC-4722-8F72-68C0000F530E_1_105_c"
+
+# Strain candles: (key, display_name, wax_rgb, accent_rgb, motif)
+# motif drives a small per-strain illustration on the candle label.
+STINKN_STRAINS = [
+    ("wedding_cake",    "Wedding Cake",    (244, 238, 226), (240, 178, 200), "cake"),
+    ("jack_herer",      "Jack Herer",      (96, 162, 74),   (210, 232, 150), "leaf"),
+    ("blue_dream",      "Blue Dream",      (92, 124, 212),  (200, 222, 255), "cloud"),
+    ("super_boof",      "Super Boof",      (132, 92, 182),  (250, 220, 120), "star"),
+    ("pink_runtz",      "Pink Runtz",      (234, 130, 182), (255, 255, 255), "candy"),
+    ("gg4",             "GG4",             (104, 92, 80),   (206, 206, 206), "glue"),
+    ("cherry_zlushie",  "Cherry Zlushie",  (202, 44, 72),   (255, 142, 160), "cherry"),
+    ("juicy_banger",    "Juicy Banger",    (230, 92, 50),   (255, 200, 120), "splash"),
+    ("sour_apple",      "Sour Apple",      (142, 200, 70),  (240, 255, 182), "apple"),
+    ("lemon_kush",      "Lemon Kush",      (234, 214, 72),  (255, 250, 200), "lemon"),
+    ("mandarin_orange", "Mandarin Orange", (244, 150, 50),  (255, 210, 150), "orange"),
+]
+STINKN_STRAIN_KEYS = [k for k, *_ in STINKN_STRAINS]
+STINKN_STRAIN = {k: (n, wax, acc, m) for k, n, wax, acc, m in STINKN_STRAINS}
+
+# Milestone definitions: (key, title, description, strain_key, kind, threshold)
+#   kind: "all_skins" | "all_ammo" | "all_levels" | "triple_crown" |
+#         "lifetime_energy" | "secret_completed" | "all_milestones"
+#   threshold: only used for "lifetime_energy" (Energy earned over the profile's
+#   whole lifetime, never reduced by spending).
+MILESTONES = [
+    ("ammo_master",     "Sound Money",         "Unlock every ammo tier — cowrie shells to laser eyes.", "mandarin_orange", "all_ammo",         0),
+    ("level_master",    "End of History",      "Unlock every standard level, up to the Bitcoin Singularity.", "jack_herer",  "all_levels",       0),
+    ("skin_master",     "Full Wardrobe",       "Unlock every skin.",                                    "pink_runtz",      "all_skins",        0),
+    ("triple_crown",    "Triple Crown",        "Unlock every skin, every level, and every ammo tier — opens the secret level.", "super_boof", "triple_crown", 0),
+    ("jekyll_survivor", "Jekyll Island Survivor", "Beat the secret level: the Creature from Jekyll Island.", "orange_lambo", "secret_completed", 0),
+    ("energy_1k",       "Spark",               "Earn 1,000 Energy in total.",                            "blue_dream",      "lifetime_energy",  1_000),
+    ("energy_5k",       "Kindling",            "Earn 5,000 Energy in total.",                            "sour_apple",      "lifetime_energy",  5_000),
+    ("energy_25k",      "Slow Burn",           "Earn 25,000 Energy in total.",                           "lemon_kush",      "lifetime_energy",  25_000),
+    ("energy_100k",     "Bonfire",             "Earn 100,000 Energy in total.",                          "cherry_zlushie",  "lifetime_energy",  100_000),
+    ("energy_500k",     "Inferno",             "Earn 500,000 Energy in total.",                          "juicy_banger",    "lifetime_energy",  500_000),
+    ("energy_1m",       "Eternal Flame",       "Earn 1,000,000 Energy in total.",                        "mandarin_orange", "lifetime_energy",  1_000_000),
+    ("all_done",        "In Honor of Stink'n", "Unlock every other milestone.",                          "wedding_cake",    "all_milestones",   0),
+]
+MILESTONE_KEYS = [k for k, *_ in MILESTONES]
 
 # Laser-eye Satoshi (final tier) — finite-pierce, not infinite
 LASER_PIERCE_MAX = 5  # max enemies penetrated per beam-shot
@@ -211,6 +355,11 @@ class BankerArchetype(Enum):
     TECH_CBDC = "tech_cbdc"              # sleek suit; CBDC drones
     HELICOPTER = "helicopter"            # rotor on head; AOE
     GLOBALIST = "globalist"              # flags + gold watch; mixed enemies
+    # Secret-level "Creature from Jekyll Island" caricatures — the three most
+    # cited attendees of the 1910 secret meeting that drafted the Fed.
+    JEKYLL_WARBURG = "jekyll_warburg"        # Paul Warburg (Kuhn Loeb; architect)
+    JEKYLL_ALDRICH = "jekyll_aldrich"        # Nelson Aldrich (Senator; political force)
+    JEKYLL_VANDERLIP = "jekyll_vanderlip"    # Frank Vanderlip (National City Bank)
 
 
 # BankerArchetype -> (speed, fire_rate, theme_color, primary_enemy)
@@ -220,7 +369,16 @@ BANKER_CONFIG = {
     BankerArchetype.TECH_CBDC: (60, 0.8, CBDC_BLUE, EnemyType.CBDC_DRONE),
     BankerArchetype.HELICOPTER: (120, 0.6, HELICOPTER_PURPLE, EnemyType.HYPERINFLATION_NOTE),
     BankerArchetype.GLOBALIST: (90, 1.0, GLOBALIST_GOLD, EnemyType.DOLLAR_BILL),  # mixed
+    BankerArchetype.JEKYLL_WARBURG: (110, 1.1, (90, 60, 130), EnemyType.DOLLAR_BILL),
+    BankerArchetype.JEKYLL_ALDRICH: (90, 1.0, (140, 110, 60), EnemyType.HYPERINFLATION_NOTE),
+    BankerArchetype.JEKYLL_VANDERLIP: (100, 1.2, (60, 110, 140), EnemyType.STABLECOIN),
 }
+
+SECRET_LEVEL_BANKERS = (
+    BankerArchetype.JEKYLL_WARBURG,
+    BankerArchetype.JEKYLL_ALDRICH,
+    BankerArchetype.JEKYLL_VANDERLIP,
+)
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Banker speech bubbles (satire — appears briefly while firing)
@@ -266,6 +424,27 @@ BANKER_PHRASES: dict[BankerArchetype, tuple[str, ...]] = {
         "Global coordination",
         "Reset is necessary",
         "Public-private partnership",
+    ),
+    BankerArchetype.JEKYLL_WARBURG: (
+        "An elastic currency",
+        "A central reserve",
+        "Bank of bankers",
+        "Discount the panic",
+        "Stabilize the system",
+    ),
+    BankerArchetype.JEKYLL_ALDRICH: (
+        "Just a duck hunt",
+        "No press, gentlemen",
+        "First names only",
+        "For the public good",
+        "Pass the bill quietly",
+    ),
+    BankerArchetype.JEKYLL_VANDERLIP: (
+        "Confidential, of course",
+        "We are conspirators",
+        "Stealth of a thief",
+        "A monetary plot",
+        "Private cars, private island",
     ),
 }
 

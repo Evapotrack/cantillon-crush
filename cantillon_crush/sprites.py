@@ -304,6 +304,26 @@ def banker_sprite(archetype: C.BankerArchetype) -> pygame.Surface:
     elif archetype == C.BankerArchetype.GLOBALIST:
         # Gold watch / chain
         pygame.draw.rect(surf, C.GOLD_YELLOW, (BANKER_W // 2 - 4, 22, 8, 2))
+    elif archetype == C.BankerArchetype.JEKYLL_WARBURG:
+        # Warburg: round wire glasses + dark moustache (Kuhn Loeb partner).
+        pygame.draw.circle(surf, C.BLACK, (BANKER_W // 2 - 5, 13), 3, 1)
+        pygame.draw.circle(surf, C.BLACK, (BANKER_W // 2 + 5, 13), 3, 1)
+        pygame.draw.line(surf, C.BLACK, (BANKER_W // 2 - 2, 13), (BANKER_W // 2 + 2, 13), 1)
+        pygame.draw.rect(surf, (40, 30, 25), (BANKER_W // 2 - 6, 18, 12, 2))
+    elif archetype == C.BankerArchetype.JEKYLL_ALDRICH:
+        # Aldrich: white walrus moustache + senator's bowtie.
+        pygame.draw.rect(surf, C.WHITE, (BANKER_W // 2 - 8, 18, 16, 3))
+        pygame.draw.rect(surf, C.WHITE, (BANKER_W // 2 - 9, 7, 18, 3))  # white hair
+        pygame.draw.polygon(surf, (180, 30, 30), [
+            (BANKER_W // 2 - 6, 24), (BANKER_W // 2 + 6, 24),
+            (BANKER_W // 2 + 3, 30), (BANKER_W // 2 - 3, 30)])
+    elif archetype == C.BankerArchetype.JEKYLL_VANDERLIP:
+        # Vanderlip: pince-nez glasses + slicked dark hair.
+        pygame.draw.rect(surf, (30, 25, 20), (BANKER_W // 2 - 9, 6, 18, 4))
+        pygame.draw.line(surf, C.BLACK,
+                         (BANKER_W // 2 - 6, 13), (BANKER_W // 2 + 6, 13), 1)
+        pygame.draw.circle(surf, C.BLACK, (BANKER_W // 2 - 4, 13), 2, 1)
+        pygame.draw.circle(surf, C.BLACK, (BANKER_W // 2 + 4, 13), 2, 1)
 
     _SPRITE_CACHE[key] = surf
     return surf
@@ -495,6 +515,13 @@ def level_emblem(key: str, size: int = 40) -> pygame.Surface:
         pygame.draw.circle(surf, C.BITCOIN_ORANGE, (cx, cy), f(0.28))
         pygame.draw.circle(surf, (255, 230, 180), (cx, cy), f(0.28), 2)
         _draw_letter(surf, "B", C.WHITE, (cx, cy), size=f(0.36))
+    elif key == "jekyll":  # secret level — silhouettes of three plotters
+        pygame.draw.rect(surf, (28, 24, 30), (0, 0, s, s), border_radius=f(0.12))
+        for i, dx in enumerate((-0.30, 0.0, 0.30)):
+            hx = cx + int(s * dx)
+            pygame.draw.ellipse(surf, (15, 15, 18), (hx - f(0.10), cy - f(0.04), f(0.20), f(0.36)))
+            pygame.draw.circle(surf, (15, 15, 18), (hx, cy - f(0.10)), f(0.10))
+        pygame.draw.rect(surf, (200, 30, 30), (cx - f(0.20), f(0.10), f(0.40), f(0.06)))  # secret stamp
     else:
         pygame.draw.circle(surf, (120, 120, 120), (cx, cy), f(0.3), 2)
 
@@ -597,6 +624,282 @@ def skin_sprite(key: str, size: int | None = None) -> pygame.Surface:
             pygame.draw.circle(surf, (110, 80, 160), (ex, cy), f(0.04))
     else:
         pygame.draw.circle(surf, (150, 150, 150), (cx, cy), f(0.3), 2)
+
+    _SPRITE_CACHE[cache_key] = surf
+    return surf
+
+
+def _draw_strain_motif(surf, motif, cx, cy, r, color, ink):
+    """Draw a small per-strain emblem (radius r) on the candle label."""
+    if motif == "cake":
+        for i, w in enumerate((r * 1.6, r * 1.1, r * 0.6)):
+            yy = cy + r - i * r * 0.7
+            pygame.draw.rect(surf, color, (cx - w / 2, yy - r * 0.5, w, r * 0.55))
+    elif motif == "leaf":
+        pygame.draw.line(surf, ink, (cx, cy + r), (cx, cy - r), 2)
+        pygame.draw.ellipse(surf, color, (cx - r, cy - r, r, r * 1.4))
+        pygame.draw.ellipse(surf, color, (cx, cy - r, r, r * 1.4))
+    elif motif == "cloud":
+        for dx, dy, rr in ((-r * 0.5, 0, r * 0.7), (r * 0.5, 0, r * 0.7), (0, -r * 0.4, r * 0.8)):
+            pygame.draw.circle(surf, color, (int(cx + dx), int(cy + dy)), int(rr))
+    elif motif == "star":
+        pts = []
+        for i in range(10):
+            ang = -math.pi / 2 + i * math.pi / 5
+            rad = r if i % 2 == 0 else r * 0.45
+            pts.append((cx + rad * math.cos(ang), cy + rad * math.sin(ang)))
+        pygame.draw.polygon(surf, color, pts)
+    elif motif == "candy":
+        pygame.draw.circle(surf, color, (cx, cy), int(r * 0.7))
+        for sgn in (-1, 1):
+            pygame.draw.polygon(surf, color, [
+                (cx + sgn * r * 0.6, cy - r * 0.5), (cx + sgn * r * 1.1, cy),
+                (cx + sgn * r * 0.6, cy + r * 0.5)])
+    elif motif == "glue":
+        pygame.draw.circle(surf, color, (cx, cy), int(r * 0.8))
+        pygame.draw.circle(surf, color, (int(cx - r * 0.5), int(cy + r * 0.4)), int(r * 0.4))
+        pygame.draw.circle(surf, color, (int(cx + r * 0.5), int(cy + r * 0.5)), int(r * 0.3))
+    elif motif == "cherry":
+        pygame.draw.circle(surf, color, (int(cx - r * 0.45), int(cy + r * 0.4)), int(r * 0.5))
+        pygame.draw.circle(surf, color, (int(cx + r * 0.45), int(cy + r * 0.4)), int(r * 0.5))
+        pygame.draw.line(surf, ink, (int(cx - r * 0.45), int(cy + r * 0.4)), (cx, int(cy - r)), 2)
+        pygame.draw.line(surf, ink, (int(cx + r * 0.45), int(cy + r * 0.4)), (cx, int(cy - r)), 2)
+    elif motif == "splash":
+        pygame.draw.circle(surf, color, (cx, cy), int(r * 0.7))
+        for ang in range(0, 360, 60):
+            a = math.radians(ang)
+            pygame.draw.circle(surf, color, (int(cx + r * 1.1 * math.cos(a)), int(cy + r * 1.1 * math.sin(a))), max(1, int(r * 0.18)))
+    elif motif == "apple":
+        pygame.draw.circle(surf, color, (cx, cy + int(r * 0.1)), int(r * 0.8))
+        pygame.draw.line(surf, ink, (cx, int(cy - r * 0.6)), (cx, int(cy - r)), 2)
+        pygame.draw.ellipse(surf, (90, 160, 60), (cx, int(cy - r), int(r * 0.6), int(r * 0.4)))
+    elif motif == "lemon":
+        pygame.draw.ellipse(surf, color, (cx - r, cy - int(r * 0.6), 2 * r, int(r * 1.2)))
+    elif motif == "orange":
+        pygame.draw.circle(surf, color, (cx, cy), int(r * 0.85))
+        for ang in range(0, 360, 45):
+            a = math.radians(ang)
+            pygame.draw.line(surf, ink, (cx, cy), (int(cx + r * 0.85 * math.cos(a)), int(cy + r * 0.85 * math.sin(a))), 1)
+    else:
+        pygame.draw.circle(surf, color, (cx, cy), int(r * 0.7))
+
+
+def _orange_lambo_sprite(size: int) -> pygame.Surface:
+    """Tiny pixel Lambo in Bitcoin orange — the Jekyll Survivor reward icon."""
+    cache_key = f"orange_lambo_{size}"
+    if cache_key in _SPRITE_CACHE:
+        return _SPRITE_CACHE[cache_key]
+    s = size
+    surf = _new_surface(s, s)
+
+    def f(v: float) -> int:
+        return int(v * s)
+
+    body = C.BITCOIN_ORANGE
+    body_dk = (200, 110, 10)
+    ink = C.STINKN_INK
+    # Ground shadow
+    pygame.draw.ellipse(surf, (0, 0, 0, 90), (f(0.06), f(0.80), f(0.88), f(0.10)))
+    # Classic Countach wedge silhouette — long, low, sharp angles. Nose at right.
+    body_pts = [
+        (f(0.06), f(0.72)),  # rear bumper
+        (f(0.10), f(0.56)),  # rear deck
+        (f(0.32), f(0.50)),  # roof rear
+        (f(0.46), f(0.42)),  # roof peak
+        (f(0.66), f(0.42)),  # roof front
+        (f(0.78), f(0.56)),  # hood line
+        (f(0.94), f(0.66)),  # nose tip
+        (f(0.94), f(0.78)),  # front bumper
+        (f(0.06), f(0.78)),  # back along the bottom
+    ]
+    pygame.draw.polygon(surf, body, body_pts)
+    # Lower rocker panel shading
+    pygame.draw.polygon(surf, body_dk, [
+        (f(0.06), f(0.72)), (f(0.94), f(0.72)),
+        (f(0.94), f(0.78)), (f(0.06), f(0.78))])
+    # Slanted windshield (single sharp wedge — the Countach trademark).
+    pygame.draw.polygon(surf, (110, 200, 230), [
+        (f(0.48), f(0.46)), (f(0.66), f(0.46)),
+        (f(0.74), f(0.58)), (f(0.54), f(0.58))])
+    # Side window — long trapezoid.
+    pygame.draw.polygon(surf, (70, 150, 190), [
+        (f(0.34), f(0.54)), (f(0.48), f(0.46)),
+        (f(0.54), f(0.58)), (f(0.34), f(0.58))])
+    # Scissor-door cut line (the iconic detail).
+    pygame.draw.line(surf, ink, (f(0.48), f(0.58)), (f(0.30), f(0.78)), 1)
+    pygame.draw.line(surf, ink, (f(0.48), f(0.58)), (f(0.48), f(0.72)), 1)
+    # Rear air intake louvers
+    for lx in (f(0.18), f(0.22), f(0.26)):
+        pygame.draw.line(surf, ink, (lx, f(0.58)), (lx, f(0.66)), 1)
+    # Headlights (pop-up wedge style)
+    pygame.draw.rect(surf, (255, 240, 200), (f(0.84), f(0.60), f(0.06), f(0.03)))
+    # Tail light
+    pygame.draw.rect(surf, (220, 40, 40), (f(0.08), f(0.62), f(0.05), f(0.05)))
+    # Wide low wheels with arches
+    for wx in (f(0.22), f(0.74)):
+        pygame.draw.circle(surf, ink, (wx, f(0.80)), f(0.10))
+        pygame.draw.circle(surf, (170, 170, 170), (wx, f(0.80)), f(0.06))
+        pygame.draw.circle(surf, ink, (wx, f(0.80)), f(0.02))
+    # Outline last
+    pygame.draw.polygon(surf, ink, body_pts, 2)
+
+    _SPRITE_CACHE[cache_key] = surf
+    return surf
+
+
+def secret_locked_sprite(size: int = 64) -> pygame.Surface:
+    """Gold '?' card shown while the Jekyll Survivor milestone is still locked."""
+    cache_key = f"secret_locked_{size}"
+    if cache_key in _SPRITE_CACHE:
+        return _SPRITE_CACHE[cache_key]
+    s = size
+    surf = _new_surface(s, s)
+
+    def f(v: float) -> int:
+        return int(v * s)
+
+    # Dark card with gold border.
+    pygame.draw.rect(surf, (28, 22, 34), (f(0.05), f(0.05), f(0.90), f(0.90)),
+                     border_radius=f(0.10))
+    pygame.draw.rect(surf, C.GOLD_YELLOW, (f(0.05), f(0.05), f(0.90), f(0.90)),
+                     max(2, f(0.025)), border_radius=f(0.10))
+    # Big gold '?'.
+    try:
+        font = pygame.font.SysFont("Arial Black,Impact,Arial", int(s * 0.65), bold=True)
+    except Exception:
+        font = pygame.font.SysFont(None, int(s * 0.7), bold=True)
+    q = font.render("?", True, C.GOLD_YELLOW)
+    surf.blit(q, q.get_rect(center=(s // 2, s // 2 + int(s * 0.04))))
+
+    _SPRITE_CACHE[cache_key] = surf
+    return surf
+
+
+def candle_sprite(strain_key: str, size: int = 64) -> pygame.Surface:
+    """Return a Stink'n strain candle sprite (a milestone reward icon).
+
+    Special-cased: 'orange_lambo' renders the Orange Lambo reward instead of a
+    candle (used for the Jekyll Survivor milestone once unlocked).
+    """
+    if strain_key == "orange_lambo":
+        return _orange_lambo_sprite(size)
+
+    cache_key = f"candle_{strain_key}_{size}"
+    if cache_key in _SPRITE_CACHE:
+        return _SPRITE_CACHE[cache_key]
+
+    name, wax, accent, motif = C.STINKN_STRAIN.get(
+        strain_key, ("?", (200, 200, 200), (240, 240, 240), "dot"))
+    ink = C.STINKN_INK
+    s = size
+    surf = _new_surface(s, s)
+    cx = s // 2
+
+    def f(v: float) -> int:
+        return int(v * s)
+
+    # Flame glow + teardrop flame above the wick.
+    fl_cx, fl_cy = cx, f(0.16)
+    glow = _new_surface(s, s)
+    pygame.draw.circle(glow, (*C.STINKN_YELLOW, 70), (fl_cx, fl_cy), f(0.12))
+    surf.blit(glow, (0, 0))
+    pygame.draw.polygon(surf, (250, 160, 40), [
+        (fl_cx, fl_cy - f(0.12)), (fl_cx - f(0.05), fl_cy + f(0.04)), (fl_cx + f(0.05), fl_cy + f(0.04))])
+    pygame.draw.polygon(surf, C.STINKN_YELLOW, [
+        (fl_cx, fl_cy - f(0.08)), (fl_cx - f(0.03), fl_cy + f(0.03)), (fl_cx + f(0.03), fl_cy + f(0.03))])
+    # Wick
+    pygame.draw.line(surf, ink, (cx, f(0.20)), (cx, f(0.28)), 2)
+
+    # Glass jar.
+    jar = pygame.Rect(cx - f(0.30), f(0.26), f(0.60), f(0.66))
+    glass = tuple(min(255, c + 60) for c in wax)
+    pygame.draw.rect(surf, glass, jar, border_radius=f(0.10))
+    # Wax fill (most of the jar) with a melt-pool top.
+    wax_top = f(0.34)
+    pygame.draw.rect(surf, wax, (cx - f(0.25), wax_top, f(0.50), f(0.54)), border_radius=f(0.06))
+    pygame.draw.ellipse(surf, tuple(min(255, c + 30) for c in wax), (cx - f(0.25), wax_top - f(0.03), f(0.50), f(0.08)))
+
+    # Label band with the strain motif.
+    label = pygame.Rect(cx - f(0.27), f(0.50), f(0.54), f(0.30))
+    pygame.draw.rect(surf, (250, 248, 244), label, border_radius=f(0.04))
+    pygame.draw.rect(surf, ink, label, max(1, f(0.012)), border_radius=f(0.04))
+    _draw_strain_motif(surf, motif, cx, f(0.62), f(0.08), accent, ink)
+
+    # Jar outline on top.
+    pygame.draw.rect(surf, ink, jar, max(1, f(0.018)), border_radius=f(0.10))
+
+    _SPRITE_CACHE[cache_key] = surf
+    return surf
+
+
+def _stinkn_logo_path():
+    """Return a Path to a user-supplied Stink'n logo if present, else None."""
+    from pathlib import Path
+    assets = Path(__file__).resolve().parent.parent / "assets" / "stinkn"
+    if not assets.is_dir():
+        return None
+    candidates = [
+        C.STINKN_LOGO_FILENAME + ext for ext in (".png", ".jpg", ".jpeg", "")
+    ] + ["logo.png", "logo.jpg", "logo.jpeg"]
+    for name in candidates:
+        p = assets / name
+        if p.is_file():
+            return p
+    # Any image in the folder as a last resort.
+    for p in sorted(assets.iterdir()):
+        if p.suffix.lower() in (".png", ".jpg", ".jpeg"):
+            return p
+    return None
+
+
+def stinkn_logo(width: int = 360) -> pygame.Surface:
+    """Return the Stink'n logo: the real image if supplied, else a drawn fallback.
+
+    Drop the brand logo into assets/stinkn/ (any image, or named per
+    constants.STINKN_LOGO_FILENAME) to use the official art.
+    """
+    cache_key = f"stinkn_logo_{width}"
+    if cache_key in _SPRITE_CACHE:
+        return _SPRITE_CACHE[cache_key]
+
+    path = _stinkn_logo_path()
+    if path is not None:
+        try:
+            img = pygame.image.load(str(path)).convert_alpha()
+            scale = width / img.get_width()
+            img = pygame.transform.smoothscale(
+                img, (width, int(img.get_height() * scale)))
+            _SPRITE_CACHE[cache_key] = img
+            return img
+        except (pygame.error, FileNotFoundError):
+            pass
+
+    # Procedural fallback in the brand style: purple "STINK'N" + yellow flame.
+    h = int(width * 0.42)
+    surf = _new_surface(width, h)
+    try:
+        font = pygame.font.SysFont("Arial Black,Impact,Arial", int(h * 0.5), bold=True)
+    except Exception:
+        font = pygame.font.SysFont(None, int(h * 0.55), bold=True)
+    # Drop-shadow / ink outline by blitting offset dark copies.
+    ink_txt = font.render("STINK'N", True, C.STINKN_INK)
+    purple_txt = font.render("STINK'N", True, C.STINKN_PURPLE)
+    tx = (width - purple_txt.get_width()) // 2
+    ty = h - purple_txt.get_height() - int(h * 0.05)
+    for dx, dy in ((-2, 0), (2, 0), (0, 2), (0, -2), (2, 2)):
+        surf.blit(ink_txt, (tx + dx, ty + dy))
+    surf.blit(purple_txt, (tx, ty))
+    # A little yellow flame rising off the top.
+    fcx, fcy = width // 2, int(h * 0.26)
+    glow = _new_surface(width, h)
+    pygame.draw.circle(glow, (*C.STINKN_YELLOW, 80), (fcx, fcy), int(h * 0.22))
+    surf.blit(glow, (0, 0))
+    pygame.draw.polygon(surf, C.STINKN_YELLOW, [
+        (fcx, fcy - int(h * 0.22)), (fcx - int(h * 0.12), fcy + int(h * 0.06)),
+        (fcx + int(h * 0.12), fcy + int(h * 0.06))])
+    pygame.draw.polygon(surf, (250, 160, 40), [
+        (fcx, fcy - int(h * 0.10)), (fcx - int(h * 0.06), fcy + int(h * 0.05)),
+        (fcx + int(h * 0.06), fcy + int(h * 0.05))])
 
     _SPRITE_CACHE[cache_key] = surf
     return surf
