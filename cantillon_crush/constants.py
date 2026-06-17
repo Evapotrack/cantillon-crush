@@ -189,10 +189,11 @@ KARDASHEV_LEVEL_ENEMY_HP_MULT = 2.5
 # their existing balance, then grows linearly so new ammo tiers always
 # face enemies tuned to take 2+ hits on the typical chaff target.
 #   L1-L5: 1.00x   L11: ~1.48x   L17: ~1.96x
-STANDARD_HP_GROWTH_START_LEVEL = 5
-# v0.13.29: bumped 0.08 -> 0.09/level. L15-L17 still slightly too soft on
-# Bitcoin ammo + max attachment.
-STANDARD_HP_GROWTH_PER_LEVEL = 0.09
+# v0.13.53: HP growth starts at L3 (was L5) so the curve catches up to
+# Hyperinflation note's L3 intro. Slope 0.09 -> 0.11/level so enemies
+# scale up faster as the player climbs tiers.
+STANDARD_HP_GROWTH_START_LEVEL = 3
+STANDARD_HP_GROWTH_PER_LEVEL = 0.11
 
 # v0.13.30: Laser block (L15-L17) is the standard-game endgame; it should
 # feel like a real final-stretch fight, not a coast. Two compounding knobs:
@@ -533,8 +534,9 @@ PLAYER_INVULN_AFTER_HIT = 1.0
 #             still felt too soft per user playthrough on player3.
 #   v0.13.45: +12% more (cumulative 1.40) — L4/L5 still soft on Cowrie.
 #   v0.13.51: +5% more (cumulative 1.47) — L11 user playthrough request.
+#   v0.13.53: +5% more (cumulative 1.55) — L14 still slightly too easy.
 # Knob it down for easier, up for harder; affects every level proportionally.
-GLOBAL_DIFFICULTY_MULT = 1.47
+GLOBAL_DIFFICULTY_MULT = 1.55
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Enemies (3 types per design spec)
