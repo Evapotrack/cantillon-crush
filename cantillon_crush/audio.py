@@ -51,6 +51,7 @@ GAMEPLAY_VOLUME = 0.45  # slightly quieter so SFX (planned) can sit on top
 # gameplay tracks only (the menu theme always starts at 0:00).
 _LEVEL_AUDIO_OFFSET: dict[int, float] = {
     1: 11.0,    # L1 Barter & Cattle — slow ~11s intro
+    2: 2.0,     # L2 Cowrie Shells — skip first 2s
     8: 5.0,     # L8 Federal Reserve — skip first 5s
     10: 7.0,    # L10 Nixon Shock — skip first 7s
     13: 7.0,    # L13 Bitcoin Genesis (gameplay_bitcoin track)
