@@ -402,6 +402,176 @@ def kardashev_alien_glow(charge: float, size: int) -> pygame.Surface:
     return surf
 
 
+def stinkn_fireball_sprite(powerup: bool = False) -> pygame.Surface:
+    """Purple-fire fireball ammo for the Stink'n Candle skin.
+
+    Cosmetic-only: damage is still controlled by the equipped currency
+    tier. Render a tear-drop flame in Stink'n purple with a hot inner
+    yellow core. Powerup mode (orange laser) overrides to orange instead.
+    """
+    cache_key = f"stinkn_fireball_{powerup}"
+    if cache_key in _SPRITE_CACHE:
+        return _SPRITE_CACHE[cache_key]
+
+    w, h = PROJECTILE_W, int(PROJECTILE_H * (2.5 if powerup else 1.4))
+    surf = _new_surface(w, h)
+    cx = w // 2
+
+    if powerup:
+        outer = (250, 140, 30)
+        mid = (255, 200, 60)
+        hot = (255, 255, 200)
+    else:
+        outer = (140, 70, 200)   # Stink'n purple
+        mid = (200, 130, 240)
+        hot = (255, 230, 120)    # Stink'n yellow core
+
+    # Outer teardrop (broad bottom, pointed top)
+    pygame.draw.polygon(surf, outer, [
+        (cx, 0),
+        (w - 1, h * 0.55),
+        (cx + w // 6, h - 1),
+        (cx - w // 6, h - 1),
+        (1, h * 0.55),
+    ])
+    # Inner brighter flame
+    pygame.draw.polygon(surf, mid, [
+        (cx, int(h * 0.15)),
+        (w - 3, int(h * 0.62)),
+        (cx + w // 8, h - 3),
+        (cx - w // 8, h - 3),
+        (3, int(h * 0.62)),
+    ])
+    # Hot yellow core
+    pygame.draw.polygon(surf, hot, [
+        (cx, int(h * 0.35)),
+        (cx + w // 4, int(h * 0.70)),
+        (cx, h - 4),
+        (cx - w // 4, int(h * 0.70)),
+    ])
+    _SPRITE_CACHE[cache_key] = surf
+    return surf
+
+
+def asteroid_sprite(size: int) -> pygame.Surface:
+    """Rocky asteroid — irregular gray-brown rock with crater pockmarks
+    and a hot leading-edge glow. Sized to the requested width/height."""
+    cache_key = f"asteroid_{size}"
+    if cache_key in _SPRITE_CACHE:
+        return _SPRITE_CACHE[cache_key]
+
+    import math as _m
+    s = size
+    surf = _new_surface(s, s)
+    cx = cy = s // 2
+
+    rock = (110, 90, 76)
+    rock_dk = (62, 52, 44)
+    rock_hi = (160, 138, 110)
+    crater_dk = (40, 30, 26)
+    hot = (255, 160, 80)
+    hot_glow = (255, 220, 150)
+
+    # Irregular outer silhouette — polygon with jittered radii so it doesn't
+    # read as a perfect circle.
+    pts = []
+    nverts = 16
+    for i in range(nverts):
+        a = (i / nverts) * _m.pi * 2
+        # Deterministic jitter via trig so the same size renders identically.
+        r = (s // 2 - 4) * (0.88 + 0.12 * _m.sin(a * 3 + 1.1))
+        pts.append((cx + int(_m.cos(a) * r), cy + int(_m.sin(a) * r)))
+    pygame.draw.polygon(surf, rock, pts)
+    pygame.draw.polygon(surf, rock_dk, pts, 3)
+
+    # Highlight along the upper-left rim
+    for i in range(nverts // 2):
+        a = (i / nverts) * _m.pi * 2 + _m.pi  # left half
+        r = (s // 2 - 6)
+        x = cx + int(_m.cos(a) * r)
+        y = cy + int(_m.sin(a) * r)
+        pygame.draw.circle(surf, rock_hi, (x, y), 3)
+
+    # Craters — deterministic positions, sized relative to the rock.
+    crater_specs = [
+        (-0.18, -0.10, 0.14),
+        (0.14, -0.20, 0.10),
+        (0.06, 0.18, 0.13),
+        (-0.22, 0.20, 0.08),
+        (0.28, 0.04, 0.07),
+    ]
+    for fx, fy, fr in crater_specs:
+        x = cx + int(fx * s)
+        y = cy + int(fy * s)
+        r = int(fr * s / 2)
+        pygame.draw.circle(surf, crater_dk, (x, y), r)
+        pygame.draw.circle(surf, rock_hi, (x - r // 3, y - r // 3), max(1, r // 3))
+
+    # Hot leading-edge glow on the right side (presumed travel direction;
+    # the caller mirrors if traveling left → right).
+    glow = _new_surface(s, s)
+    pygame.draw.circle(glow, (*hot_glow, 80), (s - 8, cy), s // 4)
+    pygame.draw.circle(glow, (*hot, 140), (s - 6, cy), s // 5)
+    surf.blit(glow, (0, 0))
+
+    _SPRITE_CACHE[cache_key] = surf
+    return surf
+
+
+def ufo_sprite(width: int, height: int) -> pygame.Surface:
+    """Classic flying saucer — silver dome on top of a flat oval body with
+    blinking light bands. Static silhouette (the game-side animates by
+    sliding the whole sprite)."""
+    cache_key = f"ufo_{width}_{height}"
+    if cache_key in _SPRITE_CACHE:
+        return _SPRITE_CACHE[cache_key]
+
+    surf = _new_surface(width, height)
+    cx = width // 2
+    cy = height // 2
+
+    body = (190, 200, 220)
+    body_dk = (110, 120, 140)
+    body_hi = (240, 245, 255)
+    dome = (140, 200, 240)
+    dome_hi = (220, 240, 255)
+    light_on = (255, 220, 100)
+    light_off = (60, 50, 20)
+
+    # Lower body — wide flat oval
+    body_rect = (4, cy - height // 6, width - 8, height // 2)
+    pygame.draw.ellipse(surf, body, body_rect)
+    pygame.draw.ellipse(surf, body_dk, body_rect, 2)
+    # Underside shadow
+    under_rect = (12, cy + height // 12, width - 24, height // 4)
+    pygame.draw.ellipse(surf, body_dk, under_rect)
+
+    # Dome on top
+    dome_rect = (cx - width // 4, 4, width // 2, height // 2)
+    pygame.draw.ellipse(surf, dome, dome_rect)
+    pygame.draw.ellipse(surf, body_dk, dome_rect, 2)
+    # Dome highlight
+    pygame.draw.ellipse(surf, dome_hi,
+                         (cx - width // 8, 6, width // 6, height // 8))
+
+    # Light strip across the bottom of the body — alternating yellow/dark
+    light_y = cy + height // 6
+    n_lights = 5
+    spacing = (width - 32) // n_lights
+    for i in range(n_lights):
+        lx = 16 + i * spacing + spacing // 2
+        col = light_on if i % 2 == 0 else (200, 160, 60)
+        pygame.draw.circle(surf, col, (lx, light_y), 3)
+
+    # Top body highlight strip
+    pygame.draw.line(surf, body_hi,
+                     (cx - width // 3, cy - height // 8),
+                     (cx + width // 3, cy - height // 8), 2)
+
+    _SPRITE_CACHE[cache_key] = surf
+    return surf
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Banker sprites (caricatures)
 # ─────────────────────────────────────────────────────────────────────────────

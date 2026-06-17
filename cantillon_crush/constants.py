@@ -464,6 +464,38 @@ POWERUP_GLOW_PROBABILITY = 0.006
 POWERUP_DAMAGE = 999             # orange laser = insta-kill (most powerful, but brief)
 POWERUP_PIERCE = 8               # orange laser pierces more than the permanent red laser
 
+# ─────────────────────────────────────────────────────────────────────────────
+# World events — sporadic "act of god" interruptions that punctuate any level
+# ─────────────────────────────────────────────────────────────────────────────
+# Two independent rolls per second. Each event has its own 30s cooldown after
+# firing so a level can't get spammed by either type. No events fire in the
+# first ~10s of a level so the player can settle in.
+WORLD_EVENT_ASTEROID_PROB_PER_SEC = 0.015
+WORLD_EVENT_UFO_PROB_PER_SEC = 0.015
+WORLD_EVENT_COOLDOWN_SEC = 30.0
+WORLD_EVENT_NO_FIRE_START_SEC = 10.0
+# Secret Jekyll level is supposed to feel like reality is breaking — events
+# trigger ~3x as often there (combined with shorter cooldowns).
+SECRET_LEVEL_WORLD_EVENT_MULT = 3.0
+SECRET_LEVEL_WORLD_EVENT_COOLDOWN_SEC = 15.0
+
+# Asteroid: a ~3x-player-size hunk of rock that streaks horizontally across
+# the screen, vaporizing any enemy in its path. It will 1-shot KO the player
+# on contact (bypasses invuln) — telegraphed by a 1s warning trail from the
+# edge it's about to enter so a death is recoverable on read.
+ASTEROID_SIZE = 240           # px (player is 88, so ~2.7x)
+ASTEROID_SPEED = 720          # px/sec
+ASTEROID_TELEGRAPH_SEC = 1.0
+
+# UFO: slides in horizontally from a side, hovers in the middle of the
+# screen, drops 5 alien scatter orbs (mid-field, fanning down), then slides
+# off the opposite side. The orbs use the existing Kardashev scatter type
+# so they're 1-HP fast threats regardless of level.
+UFO_SLIDE_SPEED = 240
+UFO_PAUSE_SEC = 1.6
+UFO_ALIEN_RELEASE_COUNT = 5
+UFO_HOVER_Y_FRAC = 0.30        # y position as fraction of screen height
+
 # Quantum Bomb — a second, even rarer special dollar. Shooting it clears every
 # enemy on screen and pauses the banker's firing for a few seconds.
 QUANTUM_MIN_LEVEL = 3            # appears from level 3

@@ -200,6 +200,101 @@ class KardashevScatter(Enemy):
         self.y += self.vy * dt
 
 
+# ─────────────────────────────────────────────────────────────────────────────
+# World events — asteroid + UFO. Not enemies (they don't take damage and the
+# spawn ledger doesn't count them), but they share the per-frame update loop.
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+@dataclass
+class Asteroid:
+    """Streak of rock that crosses the screen. Telegraphed by a brief warning
+    trail, then sweeps at high speed destroying any enemy it touches and
+    1-shotting the player on contact (bypasses invuln)."""
+
+    x: float
+    y: float
+    vx: float
+    state: str = "telegraph"   # "telegraph" → "active" → "done"
+    timer: float = 0.0
+    radius: float = field(default_factory=lambda: C.ASTEROID_SIZE / 2)
+    # Where the warning trail originates (the edge it'll enter from).
+    edge_x: float = 0.0
+
+    def update(self, dt: float) -> None:
+        self.timer += dt
+        if self.state == "telegraph":
+            if self.timer >= C.ASTEROID_TELEGRAPH_SEC:
+                self.state = "active"
+                self.timer = 0.0
+        elif self.state == "active":
+            self.x += self.vx * dt
+            if self.vx > 0 and self.x > C.BASE_WIDTH + self.radius * 2:
+                self.state = "done"
+            elif self.vx < 0 and self.x < -self.radius * 2:
+                self.state = "done"
+
+    @property
+    def is_done(self) -> bool:
+        return self.state == "done"
+
+    @property
+    def is_active(self) -> bool:
+        return self.state == "active"
+
+    def get_rect(self) -> pygame.Rect:
+        return pygame.Rect(
+            int(self.x - self.radius), int(self.y - self.radius),
+            int(self.radius * 2), int(self.radius * 2))
+
+
+@dataclass
+class UFO:
+    """Flying saucer that slides in, drops alien scatter orbs mid-field,
+    then slides off. Doesn't damage the player directly — the threat is
+    what it drops."""
+
+    x: float
+    y: float
+    direction: int = 1         # +1 from left, -1 from right
+    state: str = "entering"    # "entering" → "paused" → "leaving" → "done"
+    timer: float = 0.0
+    dropped: bool = False
+    width: float = 130.0
+    height: float = 50.0
+
+    def update(self, dt: float) -> None:
+        target = C.BASE_WIDTH / 2
+        if self.state == "entering":
+            self.x += C.UFO_SLIDE_SPEED * self.direction * dt
+            crossed = ((self.direction > 0 and self.x >= target)
+                        or (self.direction < 0 and self.x <= target))
+            if crossed:
+                self.x = target
+                self.state = "paused"
+                self.timer = 0.0
+        elif self.state == "paused":
+            self.timer += dt
+            if self.timer >= C.UFO_PAUSE_SEC:
+                self.state = "leaving"
+        elif self.state == "leaving":
+            self.x += C.UFO_SLIDE_SPEED * self.direction * dt
+            if self.direction > 0 and self.x > C.BASE_WIDTH + self.width:
+                self.state = "done"
+            elif self.direction < 0 and self.x < -self.width:
+                self.state = "done"
+
+    @property
+    def is_done(self) -> bool:
+        return self.state == "done"
+
+    @property
+    def ready_to_drop(self) -> bool:
+        """True once the UFO has hovered briefly and hasn't dropped yet."""
+        return (self.state == "paused" and not self.dropped
+                and self.timer >= 0.5)
+
+
 def spawn_enemy(enemy_type: C.EnemyType, x: float, y: float, *, orange_glow: bool = False,
                 quantum_bomb: bool = False, denomination: str = "$") -> Enemy:
     """Factory: create an enemy of the given type with appropriate subclass."""

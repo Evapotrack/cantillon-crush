@@ -22,7 +22,7 @@ from cantillon_crush import constants as C
 from cantillon_crush import audio
 from cantillon_crush import sprites
 from cantillon_crush.bankers import Banker
-from cantillon_crush.enemies import KardashevAlien, spawn_enemy
+from cantillon_crush.enemies import Asteroid, KardashevAlien, UFO, spawn_enemy
 from cantillon_crush.input import KEY_ESCAPE, KEY_FIRE, KEY_LEFT, KEY_RIGHT
 from cantillon_crush.levels import get_level
 from cantillon_crush.milestones import MilestoneState, milestone_info, newly_met
@@ -82,6 +82,12 @@ class Level:
     powerup_prob_mult: float = 1.0
     quantum_prob_mult: float = 1.0
     is_secret: bool = False
+    # World events: asteroid + UFO entities currently on screen, with
+    # independent cooldown timers. Negative cooldowns block firing until
+    # they tick up to 0 (start-of-level grace period).
+    world_events: list = field(default_factory=list)
+    asteroid_cd: float = -10.0
+    ufo_cd: float = -10.0
 
     def all_bankers(self):
         yield self.banker
@@ -984,9 +990,13 @@ class GameEngine:
                 enemy.pending_scatter = False
                 self._spawn_alien_scatter(enemy)
 
+        # ─── World events (asteroid + UFO) ──────────────────────────
+        self._tick_world_events(dt)
+
         self._handle_projectile_collisions()
         self._handle_spark_collisions()
         self._handle_player_enemy_collisions()
+        self._handle_world_event_collisions()
 
         # Death-on-the-final-frame race: if the player's last life and the
         # last enemy both die on the same tick, the level-complete branch
@@ -1016,6 +1026,151 @@ class GameEngine:
             enemy.hp = max(1, int(round(enemy.hp * mult)))
         if lvl.level_number in C.LASER_BLOCK_LEVELS:
             enemy.speed_modifier *= C.LASER_BLOCK_ENEMY_SPEED_MULT
+
+    def _tick_world_events(self, dt: float) -> None:
+        """Advance asteroid/UFO cooldowns, roll new spawns, update active
+        events, and drain UFO drop signals into scatter-orb spawns."""
+        assert self.current_level is not None
+        lvl = self.current_level
+        # Cooldown tick (negative values are the start-of-level grace period).
+        lvl.asteroid_cd += dt
+        lvl.ufo_cd += dt
+
+        # Secret level dials the frequency up + shortens cooldowns.
+        event_mult = (C.SECRET_LEVEL_WORLD_EVENT_MULT
+                      if lvl.is_secret else 1.0)
+        cooldown = (C.SECRET_LEVEL_WORLD_EVENT_COOLDOWN_SEC
+                    if lvl.is_secret else C.WORLD_EVENT_COOLDOWN_SEC)
+
+        if lvl.asteroid_cd >= 0:
+            if random.random() < C.WORLD_EVENT_ASTEROID_PROB_PER_SEC * event_mult * dt:
+                self._spawn_asteroid(lvl)
+                lvl.asteroid_cd = -cooldown
+        if lvl.ufo_cd >= 0:
+            if random.random() < C.WORLD_EVENT_UFO_PROB_PER_SEC * event_mult * dt:
+                self._spawn_ufo(lvl)
+                lvl.ufo_cd = -cooldown
+
+        for ev in lvl.world_events[:]:
+            ev.update(dt)
+            # UFO mid-hover drop: spawn 5 scatter orbs fanning down.
+            if isinstance(ev, UFO) and ev.ready_to_drop:
+                ev.dropped = True
+                self._ufo_release_aliens(ev)
+            if ev.is_done:
+                lvl.world_events.remove(ev)
+
+    def _spawn_asteroid(self, lvl: Level) -> None:
+        """Telegraph + spawn an asteroid streaking horizontally across."""
+        # Pick direction + entry y.
+        from_left = random.random() < 0.5
+        radius = C.ASTEROID_SIZE / 2
+        y = random.uniform(C.BASE_HEIGHT * 0.20, C.BASE_HEIGHT * 0.55)
+        if from_left:
+            x = -radius
+            vx = C.ASTEROID_SPEED
+        else:
+            x = C.BASE_WIDTH + radius
+            vx = -C.ASTEROID_SPEED
+        ast = Asteroid(x=x, y=y, vx=vx, radius=radius, edge_x=x)
+        lvl.world_events.append(ast)
+        self.show_message("ASTEROID INCOMING!", 1.0, C.BITCOIN_ORANGE)
+
+    def _spawn_ufo(self, lvl: Level) -> None:
+        """Slide a UFO in from a random side."""
+        from_left = random.random() < 0.5
+        y = C.BASE_HEIGHT * C.UFO_HOVER_Y_FRAC
+        if from_left:
+            x = -100
+            direction = 1
+        else:
+            x = C.BASE_WIDTH + 100
+            direction = -1
+        lvl.world_events.append(UFO(x=x, y=y, direction=direction))
+        self.show_message("UFO!", 1.0, (160, 230, 255))
+
+    def _ufo_release_aliens(self, ufo: UFO) -> None:
+        """Drop a downward fan of scatter orbs from the UFO's belly."""
+        assert self.current_level is not None
+        import math as _m
+        SPEED = 280.0
+        n = C.UFO_ALIEN_RELEASE_COUNT
+        for i in range(n):
+            # Fan from -45° to +45° from straight down.
+            angle_deg = -45 + (90 * i / max(1, n - 1))
+            rad = _m.radians(angle_deg)
+            vx = _m.sin(rad) * SPEED
+            vy = _m.cos(rad) * SPEED
+            orb = spawn_enemy(C.EnemyType.KARDASHEV_SCATTER,
+                              x=ufo.x, y=ufo.y + 20)
+            orb.vx = vx
+            orb.vy = vy
+            self.current_level.enemies.append(orb)
+
+    def _draw_world_events(self) -> None:
+        """Draw asteroids + UFOs, including the asteroid's telegraph streak."""
+        assert self.current_level is not None
+        lvl = self.current_level
+        for ev in lvl.world_events:
+            if isinstance(ev, Asteroid):
+                if ev.state == "telegraph":
+                    # Pulsing warning streak from the edge it's about to
+                    # enter so the player gets a fair "MOVE" window.
+                    pulse = 0.5 + 0.5 * (ev.timer / C.ASTEROID_TELEGRAPH_SEC)
+                    streak = pygame.Surface(
+                        (C.BASE_WIDTH, 60), pygame.SRCALPHA)
+                    streak.fill((255, 120, 40, int(120 * pulse)))
+                    self.screen.blit(streak, (0, ev.y - 30))
+                    # Arrow at the entry edge
+                    arrow_col = (255, 160, 60)
+                    if ev.vx > 0:
+                        pts = [(10, ev.y), (60, ev.y - 18), (60, ev.y + 18)]
+                    else:
+                        pts = [(C.BASE_WIDTH - 10, ev.y),
+                               (C.BASE_WIDTH - 60, ev.y - 18),
+                               (C.BASE_WIDTH - 60, ev.y + 18)]
+                    pygame.draw.polygon(self.screen, arrow_col, pts)
+                elif ev.is_active:
+                    spr = sprites.asteroid_sprite(C.ASTEROID_SIZE)
+                    if ev.vx < 0:
+                        spr = pygame.transform.flip(spr, True, False)
+                    self.screen.blit(spr, spr.get_rect(
+                        center=(int(ev.x), int(ev.y))))
+                    # Motion trail
+                    trail = pygame.Surface(
+                        (C.ASTEROID_SIZE, C.ASTEROID_SIZE // 2),
+                        pygame.SRCALPHA)
+                    trail.fill((255, 150, 60, 80))
+                    trail_x = ev.x - ev.radius
+                    if ev.vx < 0:
+                        trail_x = ev.x
+                    self.screen.blit(trail, (int(trail_x),
+                                              int(ev.y - ev.radius // 2)))
+            elif isinstance(ev, UFO):
+                spr = sprites.ufo_sprite(int(ev.width), int(ev.height))
+                self.screen.blit(spr, spr.get_rect(
+                    center=(int(ev.x), int(ev.y))))
+
+    def _handle_world_event_collisions(self) -> None:
+        """Asteroid sweeps the screen: instakill any enemy it overlaps
+        and 1-shot KO the player (bypasses invuln). UFOs don't damage."""
+        assert self.current_level is not None and self.player is not None
+        lvl = self.current_level
+        for ev in lvl.world_events:
+            if not isinstance(ev, Asteroid) or not ev.is_active:
+                continue
+            arect = ev.get_rect()
+            for enemy in lvl.enemies[:]:
+                if enemy.get_rect().colliderect(arect):
+                    # Vaporize — credit the player like a kill so the
+                    # asteroid feels rewarding, not just lossy.
+                    gained = C.energy_per_kill(lvl.level_number)
+                    lvl.energy_earned += gained
+                    self.player.add_run_energy(gained)
+                    lvl.enemies.remove(enemy)
+            # Player check — true instakill, ignores invuln.
+            if self.player.get_rect().colliderect(arect):
+                self.player.lives = 0
 
     def _spawn_alien_scatter(self, alien: KardashevAlien) -> None:
         """Discharge the alien's charged blast: a downward fan of scatter orbs."""
@@ -2125,8 +2280,16 @@ class GameEngine:
         for e in lvl.enemies:
             e.draw(self.screen)
         for p in lvl.player_projectiles:
-            spr = sprites.projectile_sprite(p.tier, p.is_powerup)
+            # Stink'n Candle skin overrides every tier's ammo art with a
+            # purple-fire fireball. Damage stays at the equipped tier's
+            # value — purely cosmetic.
+            if self.player.skin == C.SECRET_SKIN_KEY:
+                spr = sprites.stinkn_fireball_sprite(p.is_powerup)
+            else:
+                spr = sprites.projectile_sprite(p.tier, p.is_powerup)
             self.screen.blit(spr, spr.get_rect(center=(int(p.x), int(p.y))))
+        # World events (asteroid + UFO) — drawn over enemies, under HUD.
+        self._draw_world_events()
         # Radiating attachment sparks (cannabis leaves / energy swords / etc.)
         for spark in lvl.sparks:
             spr = sprites.attachment_spark_sprite(spark.attachment, 18, spark.angle)
