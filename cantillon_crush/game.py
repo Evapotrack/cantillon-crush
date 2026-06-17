@@ -122,6 +122,11 @@ class GameEngine:
         # Global back button (top-left), drawn on every screen that has a
         # natural "previous" state. Click = same as pressing Esc.
         self._back_btn_rect: pygame.Rect | None = None
+        # Ambient Stink'n branding: tiny candle sprites + logo float
+        # across the background of every screen, very rarely (~1 every
+        # 8 seconds) and at low alpha so gameplay isn't disrupted.
+        # Each entry is a dict {x, y, vx, bob_phase, sprite}.
+        self._floating_stinkn: list[dict] = []
         self.title_elapsed: float = 0.0
         self.milestones_elapsed: float = 0.0
         # Toast queue — milestones can stack three deep when one run satisfies
@@ -961,6 +966,10 @@ class GameEngine:
                 if self.toast_queue:
                     text, dur, color = self.toast_queue.pop(0)
                     self.show_message(text, dur, color)
+        # Ambient floating-Stink'n items run on every state so the
+        # branding lives in negative space without disrupting gameplay
+        # (v0.13.71).
+        self._tick_floating_stinkn(dt)
         if self.state == GameState.TITLE:
             self.title_elapsed += dt
         elif self.state == GameState.MILESTONES:
@@ -1521,6 +1530,10 @@ class GameEngine:
 
     def draw(self) -> None:
         self.screen.fill(C.BLACK)
+        # Ambient Stink'n branding drifts BEHIND everything else, so
+        # individual state draws hide most of it but the negative space
+        # of menus / corners / gameplay edges shows a glimpse.
+        self._draw_floating_stinkn()
         draw_fn = {
             GameState.TITLE: self._draw_title,
             GameState.PROFILE_SELECT: self._draw_profile_select,
@@ -1554,6 +1567,73 @@ class GameEngine:
         GameState.PROFILE_SELECT,
         GameState.LEVEL_PLAYING,  # Esc forfeits — don't add a click affordance
     )
+
+    # Floating-Stink'n constants. Tuned to feel like a rare easter egg
+    # rather than a parallax layer.
+    _FLOATING_SPAWN_RATE_PER_SEC = 0.12   # ~1 every 8 seconds
+    _FLOATING_DRIFT_SPEED_MIN = 20.0
+    _FLOATING_DRIFT_SPEED_MAX = 45.0
+    _FLOATING_ALPHA_MIN = 35
+    _FLOATING_ALPHA_MAX = 75
+
+    def _tick_floating_stinkn(self, dt: float) -> None:
+        """Spawn + advance floating Stink'n background items."""
+        # Spawn roll (Bernoulli per-frame for a target per-second rate).
+        if random.random() < self._FLOATING_SPAWN_RATE_PER_SEC * dt:
+            self._spawn_floating_stinkn()
+        sw, sh = self.screen.get_size()
+        for item in self._floating_stinkn[:]:
+            item["x"] += item["vx"] * dt
+            item["bob_phase"] += dt * 1.2
+            # Items expire when fully off the screen on the exit side.
+            w = item["sprite"].get_width()
+            if item["vx"] > 0 and item["x"] > sw + 50:
+                self._floating_stinkn.remove(item)
+            elif item["vx"] < 0 and item["x"] + w < -50:
+                self._floating_stinkn.remove(item)
+
+    def _spawn_floating_stinkn(self) -> None:
+        """Pick a candle strain or the Stink'n logo and place it just
+        off-screen on a random side at a random y."""
+        sw, sh = self.screen.get_size()
+        # 70% candles, 30% logo — candles read more clearly at small size.
+        if random.random() < 0.70:
+            strain = random.choice(C.STINKN_STRAIN_KEYS)
+            size = random.randint(40, 64)
+            spr = sprites.candle_sprite(strain, size, unlocked=True).copy()
+        else:
+            w = random.randint(70, 110)
+            spr = sprites.stinkn_logo(w).copy()
+        # Subtle alpha so they live in negative space without flashing.
+        spr.set_alpha(random.randint(self._FLOATING_ALPHA_MIN,
+                                       self._FLOATING_ALPHA_MAX))
+        from_left = random.random() < 0.5
+        speed = random.uniform(self._FLOATING_DRIFT_SPEED_MIN,
+                                self._FLOATING_DRIFT_SPEED_MAX)
+        if from_left:
+            x = -spr.get_width() - 10
+            vx = speed
+        else:
+            x = sw + 10
+            vx = -speed
+        y = random.uniform(sh * 0.08, sh * 0.88)
+        self._floating_stinkn.append({
+            "x": x, "y": y, "vx": vx,
+            "bob_phase": random.uniform(0.0, 6.28),
+            "sprite": spr,
+        })
+
+    def _draw_floating_stinkn(self) -> None:
+        """Blit each floating item with a gentle vertical sine bob.
+
+        Called at the start of every frame (after the black fill) so the
+        per-state draw functions overlay on top — items show through any
+        negative space in the UI without disrupting active gameplay.
+        """
+        import math as _m
+        for item in self._floating_stinkn:
+            y = item["y"] + _m.sin(item["bob_phase"]) * 6
+            self.screen.blit(item["sprite"], (int(item["x"]), int(y)))
 
     def _draw_back_button(self) -> None:
         """Top-left clickable back arrow. Click = same as pressing Esc."""
