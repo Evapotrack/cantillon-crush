@@ -17,7 +17,7 @@ from cantillon_crush.player import Player
 
 
 def test_version() -> None:
-    assert __version__ == "0.13.38"
+    assert __version__ == "0.13.39"
 
 
 def test_tier_config_completeness() -> None:
