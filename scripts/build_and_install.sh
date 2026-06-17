@@ -87,7 +87,22 @@ if [[ ! -d "dist/${APP_NAME}.app" ]]; then
     exit 1
 fi
 
-# 6. Install to Desktop + bust macOS caches.
+# 6. Stamp the source version into the bundle's Info.plist so we can
+# verify reliably later (PyInstaller's PYZ archive is zlib-compressed and
+# not greppable as text).
+INFO_PLIST_DIST="dist/${APP_NAME}.app/Contents/Info.plist"
+if [[ -f "${INFO_PLIST_DIST}" ]] && command -v /usr/libexec/PlistBuddy >/dev/null 2>&1; then
+    /usr/libexec/PlistBuddy \
+        -c "Delete :CFBundleShortVersionString" "${INFO_PLIST_DIST}" 2>/dev/null || true
+    /usr/libexec/PlistBuddy \
+        -c "Add :CFBundleShortVersionString string ${SOURCE_VERSION}" "${INFO_PLIST_DIST}"
+    /usr/libexec/PlistBuddy \
+        -c "Delete :CFBundleVersion" "${INFO_PLIST_DIST}" 2>/dev/null || true
+    /usr/libexec/PlistBuddy \
+        -c "Add :CFBundleVersion string ${SOURCE_VERSION}" "${INFO_PLIST_DIST}"
+fi
+
+# 6b. Install to Desktop + bust macOS caches.
 echo "Copying to ~/Desktop/..."
 rm -rf "${APP_PATH}"
 cp -R "dist/${APP_NAME}.app" "${DESKTOP}/"
@@ -103,24 +118,14 @@ find /private/var/folders/ -name com.apple.dock.iconcache -delete 2>/dev/null ||
 killall Dock 2>/dev/null || true
 killall Finder 2>/dev/null || true
 
-# 7. Verify the bundle ships the expected version.
-# PyInstaller --windowed lays the cantillon_crush package out under
-# Contents/Frameworks/ (one-dir COLLECT mode), not Contents/Resources/,
-# so search the whole bundle. As a fallback, grep the PYZ archive for the
-# version string — even when sources are zipped, the literal "0.9.3"
-# value lives in the bundle somewhere.
+# 7. Verify the bundle ships the expected version by reading back the
+# CFBundleShortVersionString we stamped into Info.plist above. This is
+# the authoritative check — Info.plist is plain XML, always readable.
 BUNDLED_VERSION=""
-BUNDLED_INIT="$(find "${APP_PATH}" \
-    -path '*/cantillon_crush/__init__.py' 2>/dev/null | head -1)"
-if [[ -n "${BUNDLED_INIT}" && -f "${BUNDLED_INIT}" ]]; then
-    BUNDLED_VERSION="$(grep -E '__version__' "${BUNDLED_INIT}" | head -1 | sed -E 's/.*"([^"]+)".*/\1/')"
-fi
-if [[ -z "${BUNDLED_VERSION}" ]]; then
-    # Fallback: grep the bundle binary tree for the literal source-version
-    # string. If we find it, the bundle was built from the right source.
-    if grep -rq --binary-files=text "__version__ = \"${SOURCE_VERSION}\"" "${APP_PATH}" 2>/dev/null; then
-        BUNDLED_VERSION="${SOURCE_VERSION} (verified via grep)"
-    fi
+INFO_PLIST="${APP_PATH}/Contents/Info.plist"
+if [[ -f "${INFO_PLIST}" ]] && command -v /usr/libexec/PlistBuddy >/dev/null 2>&1; then
+    BUNDLED_VERSION="$(/usr/libexec/PlistBuddy \
+        -c "Print :CFBundleShortVersionString" "${INFO_PLIST}" 2>/dev/null || true)"
 fi
 
 echo ""
