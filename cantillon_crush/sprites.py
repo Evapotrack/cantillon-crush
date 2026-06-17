@@ -189,13 +189,34 @@ def player_sprite(tier: C.Tier, powerup: bool = False) -> pygame.Surface:
         _SPRITE_CACHE[key] = surf
         return surf
 
-    # Silver: ship-shape (triangle) — kept as-is.
+    # Silver tier: silver bar mirroring the gold-bar anatomy (user request
+    # v0.13.22). Same shape language as gold so the tier ladder reads
+    # consistently — only the palette + stamp change.
+    if tier == C.Tier.SILVER:
+        bar = pygame.Rect(4, 10, w - 8, h - 18)
+        # Bevelled trapezoid top.
+        pygame.draw.polygon(surf, (240, 240, 245), [
+            (8, 12), (w - 8, 12), (w - 12, 16), (12, 16),
+        ])
+        pygame.draw.rect(surf, color, bar)
+        # Darker bottom shade.
+        pygame.draw.rect(surf, (130, 130, 140), (4, h - 14, w - 8, 6))
+        # Hot specular highlight along the upper edge.
+        pygame.draw.line(surf, (255, 255, 255), (8, 18), (w - 8, 18), 1)
+        # Outline.
+        pygame.draw.rect(surf, (70, 70, 80), bar, 2)
+        # "Ag" stamp centered.
+        _draw_letter(surf, "Ag", (40, 40, 50), (cx, h - 18), size=16)
+        surf = pygame.transform.smoothscale(surf, (PLAYER_W, PLAYER_H))
+        _SPRITE_CACHE[key] = surf
+        return surf
+
+    # Fallback ship-shape (triangle) for any tier without a custom sprite.
     points = [(cx, 6), (6, h - 6), (w - 6, h - 6)]
     pygame.draw.polygon(surf, color, points)
     cockpit_color = tuple(max(0, c - 60) for c in color[:3])
     inner = [(cx, 14), (14, h - 12), (w - 14, h - 12)]
     pygame.draw.polygon(surf, cockpit_color, inner)
-    _draw_letter(surf, "Ag", C.WHITE, (cx, h - 18), size=16)
 
     surf = pygame.transform.smoothscale(surf, (PLAYER_W, PLAYER_H))
     _SPRITE_CACHE[key] = surf
