@@ -257,8 +257,24 @@ class Profile:
         return list(self.owned_skins)
 
     def get_unlocked_levels(self) -> list[int]:
-        """Level numbers playable: sequential, gated by highest_level_completed."""
-        return C.unlocked_levels(self.highest_level_completed)
+        """Level numbers playable: sequential, gated by highest_level_completed.
+
+        The Kardashev bonus level (L18) only appears once the player owns
+        every main skin in addition to clearing the prior level (L17).
+        """
+        return C.unlocked_levels(
+            self.highest_level_completed,
+            all_skins_owned=self.all_main_skins_owned(),
+        )
+
+    def all_main_skins_owned(self) -> bool:
+        """True when every main (non-secret) skin has been purchased.
+
+        The secret Stink'n Candle skin is intentionally excluded — it
+        auto-grants from the Jekyll Survivor milestone, so requiring it
+        for the bonus-level gate would create a deadlock.
+        """
+        return set(C.SKIN_KEYS) <= set(self.owned_skins)
 
     def select_skin(self, skin_key: str) -> None:
         """Equip a skin ('' = default tier sprite). Raises if not owned."""

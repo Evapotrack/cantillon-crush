@@ -298,8 +298,63 @@ def enemy_sprite(enemy_type: C.EnemyType, denomination: str = "$",
         pygame.draw.line(surf, C.WHITE, (_BW // 2, _BH // 2 - 4), (_BW // 2, _BH // 2 + 4), 1)
         pygame.draw.line(surf, C.WHITE, (_BW // 2 - 4, _BH // 2), (_BW // 2 + 4, _BH // 2), 1)
 
+    elif enemy_type == C.EnemyType.KARDASHEV_ALIEN:
+        # Bulbous-headed green humanoid: oversized cranium, big black almond
+        # eyes, slim grey shoulders. Sized larger than other enemies — the
+        # caller upscales to a bigger sprite via the alien-specific path.
+        body_g = (60, 180, 90) if not orange_glow else C.BITCOIN_ORANGE
+        body_d = (30, 130, 60)
+        # Head (oversized teardrop)
+        pygame.draw.ellipse(surf, body_g, (_BW // 2 - 11, 1, 22, 22))
+        pygame.draw.ellipse(surf, body_d, (_BW // 2 - 11, 1, 22, 22), 1)
+        # Almond eyes
+        eye = (8, 12, 16)
+        pygame.draw.polygon(surf, eye, [(_BW // 2 - 8, 11), (_BW // 2 - 2, 9),
+                                          (_BW // 2 - 1, 13), (_BW // 2 - 7, 15)])
+        pygame.draw.polygon(surf, eye, [(_BW // 2 + 2, 9), (_BW // 2 + 8, 11),
+                                          (_BW // 2 + 7, 15), (_BW // 2 + 1, 13)])
+        # Slim neck
+        pygame.draw.rect(surf, body_g, (_BW // 2 - 3, 22, 6, 4))
+        # Narrow shoulders + torso
+        pygame.draw.polygon(surf, (110, 130, 130), [
+            (_BW // 2 - 11, 26), (_BW // 2 + 11, 26),
+            (_BW // 2 + 8, _BH - 2), (_BW // 2 - 8, _BH - 2),
+        ])
+        # Faint chest highlight
+        pygame.draw.line(surf, (170, 200, 200),
+                          (_BW // 2, 28), (_BW // 2, _BH - 4), 1)
+
+    elif enemy_type == C.EnemyType.KARDASHEV_SCATTER:
+        # Small radioactive-green orb with a brighter core.
+        cx2, cy2 = _BW // 2, _BH // 2
+        pygame.draw.circle(surf, (40, 80, 40), (cx2, cy2), _BW // 2 - 2)
+        pygame.draw.circle(surf, (110, 230, 120), (cx2, cy2), _BW // 2 - 4)
+        pygame.draw.circle(surf, (220, 255, 200), (cx2 - 2, cy2 - 2), 4)
+        # Outer halo dots for motion read.
+        for dx, dy in ((-_BW // 2, 0), (_BW // 2 - 1, 0),
+                        (0, -_BH // 2), (0, _BH // 2 - 1)):
+            pygame.draw.circle(surf, (140, 230, 140), (cx2 + dx, cy2 + dy), 1)
+
     surf = pygame.transform.smoothscale(surf, (ENEMY_W, ENEMY_H))
     _SPRITE_CACHE[key] = surf
+    return surf
+
+
+def kardashev_alien_glow(charge: float, size: int) -> pygame.Surface:
+    """Translucent green halo that grows with the alien's charge meter.
+
+    charge: 0..1 progress through the 2.5s charge state. The caller composites
+    this surface centered on the alien sprite to telegraph the scatter blast.
+    Not cached (per-frame pulse).
+    """
+    s = max(size + 4, int(size * (1.0 + 0.6 * charge)))
+    surf = _new_surface(s, s)
+    # Outer soft ring
+    alpha = int(60 + 160 * charge)
+    pygame.draw.circle(surf, (60, 230, 90, alpha), (s // 2, s // 2), s // 2)
+    # Inner brighter ring
+    pygame.draw.circle(surf, (200, 255, 200, min(255, alpha + 40)),
+                        (s // 2, s // 2), max(2, s // 2 - 6), 3)
     return surf
 
 
@@ -713,6 +768,32 @@ def level_emblem(key: str, size: int = 40) -> pygame.Surface:
         pygame.draw.circle(surf, C.BITCOIN_ORANGE, (cx, cy), f(0.28))
         pygame.draw.circle(surf, (255, 230, 180), (cx, cy), f(0.28), 2)
         _draw_letter(surf, "B", C.WHITE, (cx, cy), size=f(0.36))
+    elif key == "kardashev":  # Kardashev I — green ringed planet + small alien head
+        import math
+        # Black starry void background
+        pygame.draw.rect(surf, (10, 8, 18), (0, 0, s, s), border_radius=f(0.10))
+        # A few stars
+        for sx, sy in ((0.18, 0.18), (0.82, 0.22), (0.14, 0.78),
+                        (0.86, 0.74), (0.50, 0.10)):
+            pygame.draw.circle(surf, (220, 220, 240), (f(sx), f(sy)), 1)
+        # Ringed green planet
+        pygame.draw.circle(surf, (60, 200, 100), (cx, cy + f(0.04)), f(0.26))
+        pygame.draw.circle(surf, (30, 130, 60),
+                            (cx, cy + f(0.04)), f(0.26), 1)
+        # Tilted ring
+        pygame.draw.ellipse(surf, (200, 230, 200),
+                             (cx - f(0.40), cy - f(0.04), f(0.80), f(0.18)), 1)
+        # Tiny alien head silhouette top-left as a calling card
+        pygame.draw.ellipse(surf, (60, 200, 100),
+                             (f(0.10), f(0.18), f(0.16), f(0.20)))
+        pygame.draw.polygon(surf, (10, 10, 16), [
+            (f(0.12), f(0.26)), (f(0.16), f(0.24)),
+            (f(0.16), f(0.30)), (f(0.13), f(0.30)),
+        ])
+        pygame.draw.polygon(surf, (10, 10, 16), [
+            (f(0.20), f(0.24)), (f(0.24), f(0.26)),
+            (f(0.23), f(0.30)), (f(0.20), f(0.30)),
+        ])
     elif key == "jekyll":  # secret level — silhouettes of three plotters
         pygame.draw.rect(surf, (28, 24, 30), (0, 0, s, s), border_radius=f(0.12))
         for i, dx in enumerate((-0.30, 0.0, 0.30)):

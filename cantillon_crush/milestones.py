@@ -51,8 +51,7 @@ def _is_met(kind: str, threshold: int, st: MilestoneState, met_so_far: set[str])
     if kind == "all_skins":
         return _all_skins(st)
     if kind == "triple_crown":
-        return (_all_ammo(st) and _all_levels(st) and _all_skins(st)
-                and _all_attachments(st))
+        return _all_ammo(st) and _all_levels(st) and _all_skins(st)
     if kind == "lifetime_energy":
         return st.energy_lifetime >= threshold
     if kind == "secret_completed":
@@ -64,14 +63,14 @@ def _is_met(kind: str, threshold: int, st: MilestoneState, met_so_far: set[str])
 
 
 def triple_crown_met(st: MilestoneState) -> bool:
-    """True when ALL purchasable content + every level is owned/cleared.
+    """True when every standard + bonus level is cleared and every skin
+    and ammo tier is owned. Opens the Jekyll Island secret level.
 
-    Renamed-in-spirit gate (kept the original function name for callers):
-    requires all skins, all levels, all ammo tiers, AND all attachments.
-    The secret level becomes available once this is true.
+    v0.13.13 redefinition (per user spec): secret-level unlock no longer
+    requires owning every attachment — just all skins, all levels (1-18,
+    including the Kardashev bonus level), and all ammo tiers.
     """
-    return (_all_ammo(st) and _all_levels(st) and _all_skins(st)
-            and _all_attachments(st))
+    return _all_ammo(st) and _all_levels(st) and _all_skins(st)
 
 
 # Keys of every milestone that is not the "all_milestones" capstone.

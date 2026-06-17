@@ -22,7 +22,7 @@ from cantillon_crush import constants as C
 from cantillon_crush import audio
 from cantillon_crush import sprites
 from cantillon_crush.bankers import Banker
-from cantillon_crush.enemies import spawn_enemy
+from cantillon_crush.enemies import KardashevAlien, spawn_enemy
 from cantillon_crush.input import KEY_ESCAPE, KEY_FIRE, KEY_LEFT, KEY_RIGHT
 from cantillon_crush.levels import get_level
 from cantillon_crush.milestones import MilestoneState, milestone_info, newly_met
@@ -129,9 +129,10 @@ class GameEngine:
         self.level_cursor: int = 1
         # Fonts
         # Larger fonts (bumped 2026-06-17 for laptop-screen readability).
-        self.font_small = pygame.font.SysFont("Courier", 22)
-        self.font_med = pygame.font.SysFont("Courier", 32, bold=True)
-        self.font_big = pygame.font.SysFont("Courier", 56, bold=True)
+        # v0.13.13: bumped another 5% per user request.
+        self.font_small = pygame.font.SysFont("Courier", 23)
+        self.font_med = pygame.font.SysFont("Courier", 34, bold=True)
+        self.font_big = pygame.font.SysFont("Courier", 59, bold=True)
         # Countdown from when LEVEL_PLAYING is entered until the gameplay
         # track starts (gives a moment of silence as the level "lands").
         self._gameplay_music_delay: float = 0.0
@@ -447,7 +448,9 @@ class GameEngine:
             if key == pygame.K_1:
                 assert self.profile is not None and self.player is not None
                 self.level_cursor = min(
-                    C.highest_unlocked_level(self.profile.highest_level_completed),
+                    C.highest_unlocked_level(
+                        self.profile.highest_level_completed,
+                        all_skins_owned=self.profile.all_main_skins_owned()),
                     max(1, self.profile.highest_level_completed + 1))
                 self._to(GameState.LEVEL_SELECT)
             elif key == pygame.K_2:
@@ -476,7 +479,9 @@ class GameEngine:
 
         if s == GameState.LEVEL_SELECT:
             assert self.profile is not None and self.player is not None
-            max_level = C.highest_unlocked_level(self.profile.highest_level_completed)
+            max_level = C.highest_unlocked_level(
+                self.profile.highest_level_completed,
+                all_skins_owned=self.profile.all_main_skins_owned())
             from cantillon_crush.milestones import triple_crown_met as _tc
             # Secret level appears once it's been unlocked (Triple Crown) OR
             # purchased (Jekyll Survivor buyout flips secret_completed).
@@ -551,7 +556,9 @@ class GameEngine:
             if key == KEY_FIRE:
                 assert self.profile is not None and self.player is not None
                 nxt_level = self.profile.highest_level_completed + 1
-                if nxt_level <= C.highest_unlocked_level(self.profile.highest_level_completed):
+                if nxt_level <= C.highest_unlocked_level(
+                        self.profile.highest_level_completed,
+                        all_skins_owned=self.profile.all_main_skins_owned()):
                     self.start_level(nxt_level)
                 else:
                     # Out of unlocked levels — back to menu so player can spend Energy.
@@ -937,6 +944,9 @@ class GameEngine:
             enemy.update(dt, self.player.x)
             if enemy.is_offscreen(C.BASE_HEIGHT):
                 lvl.enemies.remove(enemy)
+            elif isinstance(enemy, KardashevAlien) and enemy.pending_scatter:
+                enemy.pending_scatter = False
+                self._spawn_alien_scatter(enemy)
 
         self._handle_projectile_collisions()
         self._handle_spark_collisions()
@@ -946,6 +956,20 @@ class GameEngine:
             self._complete_level()
         if self.player.lives <= 0:
             self._game_over()
+
+    def _spawn_alien_scatter(self, alien: KardashevAlien) -> None:
+        """Discharge the alien's charged blast: a downward fan of scatter orbs."""
+        assert self.current_level is not None
+        SPEED = 360.0
+        for angle_deg in (-50, -25, 0, 25, 50):
+            rad = math.radians(angle_deg)
+            vx = math.sin(rad) * SPEED
+            vy = math.cos(rad) * SPEED
+            orb = spawn_enemy(C.EnemyType.KARDASHEV_SCATTER,
+                              x=alien.x, y=alien.y + 20)
+            orb.vx = vx
+            orb.vy = vy
+            self.current_level.enemies.append(orb)
 
     def _emit_sparks(self, proj, dt: float) -> None:
         """Spawn radiating sparks off a projectile based on its attachment."""
@@ -1126,24 +1150,43 @@ class GameEngine:
         self._draw_mute_button()
 
     def _draw_mute_button(self) -> None:
-        """Bottom-right music mute/unmute affordance — click or press M."""
+        """Bottom-right music mute/unmute affordance — click or press M.
+
+        Simple speaker icon drawn from primitives so it renders identically
+        across fonts. Slash overlay = muted, sound waves = playing.
+        """
         sw, sh = self.screen.get_size()
-        btn_w, btn_h = 80, 36
+        btn_w, btn_h = 50, 40
         margin = 10
         rect = pygame.Rect(sw - btn_w - margin, sh - btn_h - margin,
                            btn_w, btn_h)
         self._mute_btn_rect = rect
-        # Background pill + border.
         bg = pygame.Surface((btn_w, btn_h), pygame.SRCALPHA)
         bg.fill((0, 0, 0, 180))
         self.screen.blit(bg, rect.topleft)
         border = (180, 80, 80) if self.muted else (120, 200, 120)
         pygame.draw.rect(self.screen, border, rect, 2, border_radius=6)
-        # Icon: speaker glyph + ON/OFF text. Use ASCII so any font shows it.
-        icon = "MUTE" if self.muted else "MUSIC"
-        col = (240, 120, 120) if self.muted else (180, 230, 180)
-        text = self.font_small.render(icon, True, col)
-        self.screen.blit(text, text.get_rect(center=rect.center))
+
+        cx, cy = rect.center
+        icon_col = (240, 120, 120) if self.muted else (200, 230, 200)
+        # Speaker cabinet (thin rect on the left).
+        pygame.draw.rect(self.screen, icon_col, (cx - 12, cy - 5, 5, 10))
+        # Cone (trapezoid expanding right).
+        pygame.draw.polygon(self.screen, icon_col, [
+            (cx - 7, cy - 5), (cx - 7, cy + 5),
+            (cx + 2, cy + 10), (cx + 2, cy - 10),
+        ])
+        if self.muted:
+            # Red diagonal slash.
+            pygame.draw.line(self.screen, (240, 80, 80),
+                             (cx - 14, cy - 12), (cx + 12, cy + 12), 3)
+        else:
+            # Two arc waves.
+            import math
+            for r in (7, 11):
+                pygame.draw.arc(self.screen, icon_col,
+                                (cx + 2 - r, cy - r, r * 2, r * 2),
+                                -math.pi / 3, math.pi / 3, 2)
 
     def _draw_toast(self, text: str) -> None:
         surf = self.font_med.render(text, True, self.message_color)
@@ -1165,7 +1208,10 @@ class GameEngine:
         self.screen.blit(logo, logo.get_rect(center=(sw // 2, sh // 2 - 30)))
         if int(self.title_elapsed * 2) % 2 == 0:
             self._center(self.font_med.render("Press any key", True, C.WHITE), sh // 2 + 60)
-        self._center(self.font_small.render("Crush the fiat. Stack the sound.", True, (180, 180, 180)), sh - 60)
+        self._center(self.font_small.render("Crush the fiat. Stack the sound.", True, (180, 180, 180)), sh - 80)
+        self._center(self.font_small.render(
+            "music by andrewbrown1.bandcamp.com",
+            True, (140, 140, 160)), sh - 50)
         ver = self.font_small.render(f"v{__version__}", True, (120, 120, 120))
         self.screen.blit(ver, (sw - ver.get_width() - 12, sh - ver.get_height() - 10))
 
@@ -1556,14 +1602,21 @@ class GameEngine:
             len(C.MILESTONES) - 1, self.milestone_cursor))
         met = set(self.profile.milestones_met)
 
-        # ─── Header: Stink'n logo (now transparent-bg) ────────────────
-        logo = sprites.stinkn_logo(min(220, sw - 100))
+        # ─── Header: Stink'n logo + "MILESTONES" in green caps ───────
+        # Reads visually as "Stink'n MILESTONES" — the logo on the left
+        # supplies the "Stink'n" half so the user can see at a glance
+        # which screen they're on.
+        logo_h = 96
+        logo = sprites.stinkn_logo(int(logo_h * 1.8))
+        hdr_text = self.font_big.render("MILESTONES", True, (90, 200, 110))
+        gap = 18
+        total_w = logo.get_width() + gap + hdr_text.get_width()
+        x0 = (sw - total_w) // 2
         logo_y = 8
-        self.screen.blit(logo, logo.get_rect(midtop=(sw // 2, logo_y)))
+        self.screen.blit(logo, (x0, logo_y))
+        text_y = logo_y + (logo.get_height() - hdr_text.get_height()) // 2
+        self.screen.blit(hdr_text, (x0 + logo.get_width() + gap, text_y))
         hdr_y = logo_y + logo.get_height() + 6
-        hdr = self.font_small.render(
-            "MILESTONES — In Honor of Stink'n", True, C.STINKN_YELLOW)
-        self.screen.blit(hdr, hdr.get_rect(midtop=(sw // 2, hdr_y)))
 
         # ─── 4x3 grid of compact milestone cards ──────────────────────
         cols = 4
@@ -1695,7 +1748,9 @@ class GameEngine:
     def _draw_level_select(self) -> None:
         sw, sh = self.screen.get_size()
         assert self.profile is not None and self.player is not None
-        max_level = C.highest_unlocked_level(self.profile.highest_level_completed)
+        max_level = C.highest_unlocked_level(
+            self.profile.highest_level_completed,
+            all_skins_owned=self.profile.all_main_skins_owned())
 
         # Vertical list, newest first; window scrolls to keep the cursor visible.
         # If Triple Crown is met, the secret Jekyll level appears at the very top.
@@ -1925,7 +1980,7 @@ class GameEngine:
         # Wallet-before/after, soft small text.
         after = wallet - cost
         sub = self.font_small.render(
-            f"wallet {wallet}  →  {after}",
+            f"wallet {wallet}  ->  {after}",
             True, (180, 180, 200))
         self.screen.blit(sub, sub.get_rect(center=(sw // 2, py + 152)))
 
@@ -2076,8 +2131,10 @@ class GameEngine:
         # Secret level beat -> "Next: Main Menu". Otherwise show the
         # next level's number + theme + a one-line historical tagline.
         next_n = lvl.level_number + 1
-        max_unlocked = C.highest_unlocked_level(self.profile.highest_level_completed)
-        if is_secret or next_n > C.FINAL_LEVEL:
+        max_unlocked = C.highest_unlocked_level(
+            self.profile.highest_level_completed,
+            all_skins_owned=self.profile.all_main_skins_owned())
+        if is_secret or next_n > max_unlocked:
             heading = "NEXT"
             line1 = "Return to menu"
             line2 = ""

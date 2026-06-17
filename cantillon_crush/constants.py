@@ -180,19 +180,28 @@ def tier_for_level(level_number: int) -> "Tier":
     return Tier.SATOSHI_LASER
 
 
-def highest_unlocked_level(highest_completed: int) -> int:
+def highest_unlocked_level(highest_completed: int, *,
+                            all_skins_owned: bool = False) -> int:
     """Highest level number available given how many levels have been completed.
 
-    Sequential model (changed 2026-06-17): you start with L1 only; clearing L1
-    reveals L2; clearing L2 reveals L3; and so on. Tier purchases are now
-    independent of level unlocking (they grant damage only).
+    Sequential model: clearing Ln reveals L(n+1) up to STANDARD_FINAL_LEVEL.
+    The Kardashev bonus level (BONUS_LEVEL_NUMBER) is gated behind owning
+    every main skin AND beating the standard final level — once both are
+    true, L18 appears on the level-select screen.
     """
-    return min(FINAL_LEVEL, max(1, highest_completed + 1))
+    if highest_completed >= BONUS_LEVEL_NUMBER:
+        return BONUS_LEVEL_NUMBER
+    if highest_completed >= STANDARD_FINAL_LEVEL and all_skins_owned:
+        return BONUS_LEVEL_NUMBER
+    return min(STANDARD_FINAL_LEVEL, max(1, highest_completed + 1))
 
 
-def unlocked_levels(highest_completed: int) -> list[int]:
+def unlocked_levels(highest_completed: int, *,
+                     all_skins_owned: bool = False) -> list[int]:
     """All level numbers available given how many levels have been completed."""
-    return list(range(1, highest_unlocked_level(highest_completed) + 1))
+    max_n = highest_unlocked_level(highest_completed,
+                                    all_skins_owned=all_skins_owned)
+    return list(range(1, max_n + 1))
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Skins (cosmetic) — unlocked with lifetime "Energy points" (total coins earned)
@@ -420,6 +429,9 @@ class EnemyType(Enum):
     HYPERINFLATION_NOTE = "hyperinflation"  # red, 2hp, faster
     STABLECOIN = "stablecoin"               # teal pegged token - Bitcoin-era foe
     CBDC_DRONE = "cbdc_drone"               # blue, tracks player - laser-eyes-era foe
+    # v0.13.13 — Kardashev level enemies
+    KARDASHEV_ALIEN = "kardashev_alien"     # green humanoid; charges + scatters
+    KARDASHEV_SCATTER = "kardashev_scatter" # small green orbs from the alien's scatter
 
 
 # EnemyType -> (hp, speed_modifier, points_when_killed)
@@ -430,6 +442,11 @@ ENEMY_CONFIG = {
     EnemyType.HYPERINFLATION_NOTE: (4, 1.4, 25),
     EnemyType.STABLECOIN: (2, 1.3, 30),   # v0.13.8: speed bumped above dollar
     EnemyType.CBDC_DRONE: (3, 0.8, 50),
+    # Kardashev alien — tanky mid-level boss-like enemy. 8 HP = 1 hit at
+    # Laser tier, 2 hits at Bitcoin. Slow horizontal sweep + charged scatter.
+    EnemyType.KARDASHEV_ALIEN: (8, 0.5, 200),
+    # Scatter orb spawned by the alien's charged blast. 1 HP, fast.
+    EnemyType.KARDASHEV_SCATTER: (1, 1.6, 15),
 }
 
 # Quantum-bomb falling-speed multiplier, applied on top of the spawning
@@ -572,9 +589,19 @@ LEVEL_THEMES = [
     ("Fiat Endgame", "hyperinflation"),
     ("CBDC Control Grid", "eye"),
     ("The Bitcoin Singularity", "singularity"),
+    ("Kardashev I", "kardashev"),
 ]
 
-FINAL_LEVEL = len(LEVEL_THEMES)  # the Bitcoin Singularity level number
+FINAL_LEVEL = len(LEVEL_THEMES)  # last level number in the game (Kardashev I = 18)
+
+# v0.13.13: split "last sequential" vs "last overall" so we can introduce a
+# bonus level gated on owning every main skin without breaking the sequential
+# unlock model.
+#   STANDARD_FINAL_LEVEL = the Bitcoin Singularity (L17). Beating L17 + owning
+#     every main (non-secret) skin reveals L18.
+#   BONUS_LEVEL_NUMBER   = Kardashev I (L18). Cleared only when both gates pass.
+STANDARD_FINAL_LEVEL = FINAL_LEVEL - 1
+BONUS_LEVEL_NUMBER = FINAL_LEVEL
 
 
 # One-line description per level — used by the Level Select preview panel
@@ -597,6 +624,7 @@ LEVEL_DESCRIPTION = {
     15: "Fiat endgame: hyperinflation, capital controls, and a flight to BTC.",
     16: "CBDC control grid: programmable money + surveillance compliance.",
     17: "The Bitcoin Singularity: the world unit of account becomes BTC.",
+    18: "Kardashev I: civilization meets cosmic-scale energy. Alien plotters arrive.",
 }
 
 
@@ -624,6 +652,8 @@ ENEMY_INTRODUCED_AT_LEVEL = {
     EnemyType.HYPERINFLATION_NOTE: 8,  # central-banking era + inflation
     EnemyType.STABLECOIN: 13,        # Bitcoin Genesis era
     EnemyType.CBDC_DRONE: 16,        # CBDC Control Grid era
+    EnemyType.KARDASHEV_ALIEN: 18,   # Kardashev I era
+    EnemyType.KARDASHEV_SCATTER: 18, # spawned by alien only
 }
 
 
@@ -671,6 +701,11 @@ ENEMY_POOL_BY_KEY = {
                     EnemyType.CBDC_DRONE, EnemyType.STABLECOIN,
                     EnemyType.HYPERINFLATION_NOTE,
                     EnemyType.HYPERINFLATION_NOTE),
+    # Kardashev I: every era's enemy + the alien itself. The alien spawns
+    # scatter orbs at runtime — no need to include them in the pool.
+    "kardashev": (EnemyType.DOLLAR_BILL, EnemyType.HYPERINFLATION_NOTE,
+                  EnemyType.STABLECOIN, EnemyType.CBDC_DRONE,
+                  EnemyType.KARDASHEV_ALIEN, EnemyType.KARDASHEV_ALIEN),
 }
 
 # Levels whose banker becomes the sleek modern (CBDC/stablecoin) issuer.

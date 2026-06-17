@@ -17,7 +17,7 @@ from cantillon_crush.player import Player
 
 
 def test_version() -> None:
-    assert __version__ == "0.13.12"
+    assert __version__ == "0.13.13"
 
 
 def test_tier_config_completeness() -> None:
@@ -36,8 +36,10 @@ def test_tier_energy_costs_grindy() -> None:
 
 
 def test_level_blocks_cover_all_levels() -> None:
-    """Every level 1..FINAL_LEVEL belongs to some tier's block."""
-    for n in range(1, C.FINAL_LEVEL + 1):
+    """Every standard level 1..STANDARD_FINAL_LEVEL belongs to some tier
+    block. The Kardashev bonus level (L18) sits above the standard ladder
+    and isn't required to map to a block."""
+    for n in range(1, C.STANDARD_FINAL_LEVEL + 1):
         t = C.tier_for_level(n)
         lo, hi = C.LEVEL_TIER_BLOCKS[t]
         assert lo <= n <= hi
@@ -141,8 +143,25 @@ def test_levels_unlock_sequentially_by_completion() -> None:
     assert C.unlocked_levels(1) == [1, 2]
     # After beating L10: L1..L11 available.
     assert C.highest_unlocked_level(10) == 11
-    # Capped at FINAL_LEVEL.
-    assert C.highest_unlocked_level(C.FINAL_LEVEL + 5) == C.FINAL_LEVEL
+    # Without all skins, sequential unlocking caps at STANDARD_FINAL_LEVEL.
+    assert C.highest_unlocked_level(C.STANDARD_FINAL_LEVEL) == C.STANDARD_FINAL_LEVEL
+    # If somehow completed beyond the bonus level, still caps at BONUS_LEVEL_NUMBER.
+    assert C.highest_unlocked_level(C.BONUS_LEVEL_NUMBER + 5) == C.BONUS_LEVEL_NUMBER
+
+
+def test_bonus_level_requires_all_skins() -> None:
+    """L18 (Kardashev I) only appears once L17 is beaten AND every main skin
+    is owned. Beating L17 alone is not enough."""
+    # L17 beaten, no skins -> L18 still locked.
+    assert C.highest_unlocked_level(C.STANDARD_FINAL_LEVEL) == C.STANDARD_FINAL_LEVEL
+    # L17 beaten + all skins -> L18 unlocks.
+    assert C.highest_unlocked_level(
+        C.STANDARD_FINAL_LEVEL,
+        all_skins_owned=True) == C.BONUS_LEVEL_NUMBER
+    # Already beat L18 -> replayable regardless of skins.
+    assert C.highest_unlocked_level(C.BONUS_LEVEL_NUMBER) == C.BONUS_LEVEL_NUMBER
+    # Only L5 beaten + all skins -> still just L6 (skins don't fast-forward).
+    assert C.highest_unlocked_level(5, all_skins_owned=True) == 6
 
 
 def test_cannot_unlock_without_enough_energy() -> None:
@@ -367,9 +386,10 @@ def test_secret_level_constants() -> None:
     assert C.SECRET_QUANTUM_PROBABILITY_MULT > 1
 
 
-def test_triple_crown_requires_all_purchasable_items() -> None:
-    """Triple Crown gate (v0.13.12) = all levels + all tiers + all skins
-    + all attachments. Dropping ANY of the four breaks the gate."""
+def test_triple_crown_requires_all_skins_levels_ammo() -> None:
+    """Triple Crown gate (v0.13.13) = beat every level (including the L18
+    bonus level), own every main skin, and own every ammo tier. Attachments
+    are no longer part of the gate."""
     from cantillon_crush.milestones import MilestoneState, triple_crown_met
     full = MilestoneState(
         permanent_tier=C.Tier.SATOSHI_LASER,
@@ -379,10 +399,6 @@ def test_triple_crown_requires_all_purchasable_items() -> None:
         highest_level_completed=C.FINAL_LEVEL,
     )
     assert triple_crown_met(full)
-    # Drop attachments -> not met
-    no_att = MilestoneState(**{**full.__dict__,
-                                "owned_attachments": frozenset()})
-    assert not triple_crown_met(no_att)
     # Drop one ammo tier -> not met
     no_ammo = MilestoneState(**{**full.__dict__,
                                  "permanent_tier": C.Tier.BITCOIN})
@@ -391,6 +407,14 @@ def test_triple_crown_requires_all_purchasable_items() -> None:
     no_skin = MilestoneState(**{**full.__dict__,
                                  "owned_skins": frozenset(C.SKIN_KEYS[:-1])})
     assert not triple_crown_met(no_skin)
+    # Only completed up to L17 (no bonus level) -> not met.
+    no_bonus = MilestoneState(**{**full.__dict__,
+                                  "highest_level_completed": C.STANDARD_FINAL_LEVEL})
+    assert not triple_crown_met(no_bonus)
+    # Dropping attachments alone no longer breaks the gate.
+    no_att = MilestoneState(**{**full.__dict__,
+                                "owned_attachments": frozenset()})
+    assert triple_crown_met(no_att)
 
 
 def test_jekyll_survivor_only_after_secret_completed() -> None:
