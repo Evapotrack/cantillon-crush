@@ -111,6 +111,19 @@ class CBDCDrone(Enemy):
             self.x += (delta / abs(delta)) * 90 * dt * self.speed_modifier
         self.y += 100 * dt * self.speed_modifier
 
+    def get_rect(self) -> pygame.Rect:
+        # The CBDC sprite is a 4-pointed diamond, but the parent Enemy
+        # get_rect returns the full square bounding box — so the corners
+        # were absorbing shots / contact damage on transparent pixels.
+        # Shrink the hitbox to ~70% of the sprite so collisions match
+        # the visible diamond shape (v0.13.69).
+        sprite = sprites.enemy_sprite(self.enemy_type, self.denomination,
+                                       self.orange_glow, self.quantum_bomb)
+        full = sprite.get_rect(center=(int(self.x), int(self.y)))
+        shrink_w = int(full.width * 0.30)
+        shrink_h = int(full.height * 0.30)
+        return full.inflate(-shrink_w, -shrink_h)
+
 
 @dataclass
 class Stablecoin(Enemy):
@@ -249,9 +262,20 @@ class Asteroid:
         return self.state == "active"
 
     def get_rect(self) -> pygame.Rect:
+        # The asteroid sprite has a hot glow halo + irregular silhouette,
+        # so the full bounding square overestimates the rock's collision
+        # area — especially at the TOP where the leading-edge glow lives
+        # but the rock itself is set back. Narrow the top 35% and shave
+        # 15% off each side so the hitbox matches the visible rock body
+        # instead of the glow (v0.13.69).
+        full_size = int(self.radius * 2)
+        top_inset = int(full_size * 0.35)
+        side_inset = int(full_size * 0.15)
         return pygame.Rect(
-            int(self.x - self.radius), int(self.y - self.radius),
-            int(self.radius * 2), int(self.radius * 2))
+            int(self.x - self.radius + side_inset),
+            int(self.y - self.radius + top_inset),
+            full_size - side_inset * 2,
+            full_size - top_inset)
 
 
 @dataclass

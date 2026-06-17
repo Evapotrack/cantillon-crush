@@ -119,6 +119,9 @@ class GameEngine:
         # Persists in profile.settings; restored on _init_player_from_profile.
         self.muted: bool = False
         self._mute_btn_rect: pygame.Rect | None = None
+        # Global back button (top-left), drawn on every screen that has a
+        # natural "previous" state. Click = same as pressing Esc.
+        self._back_btn_rect: pygame.Rect | None = None
         self.title_elapsed: float = 0.0
         self.milestones_elapsed: float = 0.0
         # Toast queue — milestones can stack three deep when one run satisfies
@@ -428,6 +431,17 @@ class GameEngine:
                     and self._mute_btn_rect.collidepoint(event.pos)):
                 self._toggle_mute()
                 return True
+            # Click the back button (top-left of every screen with a
+            # natural previous state). Synthesizes an Esc keypress so the
+            # existing per-state handlers fire — no parallel routing table
+            # to keep in sync.
+            if (self._back_btn_rect is not None
+                    and self._back_btn_rect.collidepoint(event.pos)):
+                synthetic = pygame.event.Event(
+                    pygame.KEYDOWN, {"key": KEY_ESCAPE,
+                                      "mod": 0, "unicode": "",
+                                      "scancode": 0})
+                return self._handle_keydown(synthetic)
             # Click to proceed past the title screen.
             if self.state == GameState.TITLE:
                 self.profiles_list = list_profiles()
@@ -1522,9 +1536,41 @@ class GameEngine:
             draw_fn()
         if self.message:
             self._draw_toast(self.message)
-        # Mute button — drawn LAST so it sits on top of everything,
-        # including modals and toasts. Visible on every screen.
+        # Back button (top-left) and mute button (bottom-right) — drawn
+        # LAST so they sit on top of everything including modals/toasts.
+        self._draw_back_button()
         self._draw_mute_button()
+
+    # Screens where the back button is hidden (no natural "previous"
+    # state to go to — these ARE the previous state for everything else).
+    _BACK_BUTTON_HIDDEN_STATES = (
+        GameState.TITLE,
+        GameState.PROFILE_SELECT,
+        GameState.LEVEL_PLAYING,  # Esc forfeits — don't add a click affordance
+    )
+
+    def _draw_back_button(self) -> None:
+        """Top-left clickable back arrow. Click = same as pressing Esc."""
+        if self.state in self._BACK_BUTTON_HIDDEN_STATES:
+            self._back_btn_rect = None
+            return
+        btn_w, btn_h = 50, 40
+        margin = 10
+        rect = pygame.Rect(margin, margin, btn_w, btn_h)
+        self._back_btn_rect = rect
+        bg = pygame.Surface((btn_w, btn_h), pygame.SRCALPHA)
+        bg.fill((0, 0, 0, 180))
+        self.screen.blit(bg, rect.topleft)
+        pygame.draw.rect(self.screen, (200, 200, 220), rect, 2, border_radius=6)
+        # Arrow glyph — left-pointing chevron.
+        cx, cy = rect.center
+        col = (220, 220, 240)
+        pygame.draw.polygon(self.screen, col, [
+            (cx - 8, cy),
+            (cx + 4, cy - 9),
+            (cx + 4, cy + 9),
+        ])
+        pygame.draw.line(self.screen, col, (cx - 6, cy), (cx + 11, cy), 3)
 
     def _draw_mute_button(self) -> None:
         """Bottom-right music mute/unmute affordance — click or press M.
