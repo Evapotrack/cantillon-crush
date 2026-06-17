@@ -263,13 +263,14 @@ LASER_BLOCK_TUNING = {
         "pierce": 2, "speed_mult": 1.20,
     },
     17: {  # final standard level — the real fight
-        # v0.13.73: still too hard after v0.13.72. Gus logged 16 L17 deaths
-        # on Laser+Pirate, still no completion. Loosening the screen-density
-        # and pierce knobs the most since they punish multi-target rounds
-        # hardest. hp 2.3 -> 2.0, count 1.20 -> 1.05, spawn_floor 0.16 -> 0.20,
-        # pierce 1 -> 2 (Laser can multi-hit chaff again), speed 1.30 -> 1.20.
-        "hp_mult": 2.0, "count_mult": 1.05, "banker_mult": 1.40,
-        "spawn_floor": 0.20, "lives": 2, "invuln": 0.8,
+        # v0.13.76: 12 more L17 deaths on v0.13.75 (28 total now), 0
+        # completions. Kill efficiency rose 30%->53% with the pierce
+        # restoration so DPS isn't the wall anymore — screen density is.
+        # Cutting count further and pushing spawn floor up so the player
+        # gets sustained breathing room. hp 2.0 -> 1.8, count 1.05 -> 0.90,
+        # spawn_floor 0.20 -> 0.25, banker 1.40 -> 1.30.
+        "hp_mult": 1.8, "count_mult": 0.90, "banker_mult": 1.30,
+        "spawn_floor": 0.25, "lives": 2, "invuln": 0.8,
         "pierce": 2, "speed_mult": 1.20,
     },
 }
