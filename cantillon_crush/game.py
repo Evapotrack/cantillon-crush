@@ -1320,8 +1320,11 @@ class GameEngine:
             self.screen.blit(surf, (left_x, y))
             y += 48
 
-        # Footer: equipped skin.
-        skin_label = C.SKIN_NAME[self.player.skin] if self.player.skin else "default"
+        # Footer: equipped skin. ALL_SKIN_NAME covers the 12 main skins +
+        # the secret Stink'n Candle — using the main-only dict crashed for
+        # players who'd been auto-granted the secret skin via Jekyll Survivor.
+        skin_label = (C.ALL_SKIN_NAME.get(self.player.skin, self.player.skin)
+                      if self.player.skin else "default")
         self._center(self.font_small.render(
             f"Skin: {skin_label}",
             True, (200, 200, 100)), sh - 36)

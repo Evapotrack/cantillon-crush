@@ -17,7 +17,7 @@ from cantillon_crush.player import Player
 
 
 def test_version() -> None:
-    assert __version__ == "0.13.15"
+    assert __version__ == "0.13.16"
 
 
 def test_tier_config_completeness() -> None:
@@ -417,6 +417,17 @@ def test_triple_crown_requires_all_skins_levels_ammo() -> None:
     no_att = MilestoneState(**{**full.__dict__,
                                 "owned_attachments": frozenset()})
     assert triple_crown_met(no_att)
+
+
+def test_secret_skin_lookup_in_all_skin_name() -> None:
+    """ALL_SKIN_NAME must cover the secret stinkn_candle key.
+
+    Regression for v0.13.16: the main-menu footer used SKIN_NAME (12 main
+    skins only) to resolve the equipped-skin label, which KeyError'd for
+    players whose Jekyll Survivor clear had auto-equipped the secret skin.
+    """
+    assert C.SECRET_SKIN_KEY in C.ALL_SKIN_NAME
+    assert C.ALL_SKIN_NAME[C.SECRET_SKIN_KEY] == C.SECRET_SKIN_NAME
 
 
 def test_jekyll_survivor_only_after_secret_completed() -> None:
