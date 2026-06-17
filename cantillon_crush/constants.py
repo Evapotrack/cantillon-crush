@@ -405,8 +405,10 @@ PLAYER_INVULN_AFTER_HIT = 1.5    # seconds of invincibility after hit
 #   v0.13.5: +5% per user feedback that gameplay felt slightly too easy.
 #   v0.13.7: +5% more (cumulative 1.10) per same feedback.
 #   v0.13.11: +5% more (cumulative 1.15) per same feedback.
+#   v0.13.12: +5% more (cumulative 1.20) — user can maintain a clear
+#             field on L17 with Bitcoin+Pirate Sword, so endgame still soft.
 # Knob it down for easier, up for harder; affects every level proportionally.
-GLOBAL_DIFFICULTY_MULT = 1.15
+GLOBAL_DIFFICULTY_MULT = 1.20
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Enemies (3 types per design spec)
@@ -659,12 +661,15 @@ ENEMY_POOL_BY_KEY = {
                        EnemyType.HYPERINFLATION_NOTE,
                        EnemyType.HYPERINFLATION_NOTE,
                        EnemyType.DOLLAR_BILL),
-    # CBDC Era / Singularity: drones primary, dollars + red notes mix in.
+    # CBDC Era / Singularity: drones primary, with MORE red notes than
+    # before (v0.13.12) — L17 was only 20% red, now 33%. Drone, stable,
+    # red ratio: ~50% / 17% / 33%.
     "eye": (EnemyType.CBDC_DRONE, EnemyType.CBDC_DRONE,
             EnemyType.CBDC_DRONE, EnemyType.STABLECOIN,
-            EnemyType.HYPERINFLATION_NOTE),
+            EnemyType.HYPERINFLATION_NOTE, EnemyType.HYPERINFLATION_NOTE),
     "singularity": (EnemyType.CBDC_DRONE, EnemyType.CBDC_DRONE,
                     EnemyType.CBDC_DRONE, EnemyType.STABLECOIN,
+                    EnemyType.HYPERINFLATION_NOTE,
                     EnemyType.HYPERINFLATION_NOTE),
 }
 

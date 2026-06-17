@@ -17,7 +17,7 @@ from cantillon_crush.player import Player
 
 
 def test_version() -> None:
-    assert __version__ == "0.13.11"
+    assert __version__ == "0.13.12"
 
 
 def test_tier_config_completeness() -> None:
@@ -367,23 +367,30 @@ def test_secret_level_constants() -> None:
     assert C.SECRET_QUANTUM_PROBABILITY_MULT > 1
 
 
-def test_triple_crown_requires_all_three() -> None:
+def test_triple_crown_requires_all_purchasable_items() -> None:
+    """Triple Crown gate (v0.13.12) = all levels + all tiers + all skins
+    + all attachments. Dropping ANY of the four breaks the gate."""
     from cantillon_crush.milestones import MilestoneState, triple_crown_met
-    st = MilestoneState(
+    full = MilestoneState(
         permanent_tier=C.Tier.SATOSHI_LASER,
         owned_skins=frozenset(C.SKIN_KEYS),
+        owned_attachments=frozenset(C.ATTACHMENT_KEYS),
         energy_lifetime=10_000_000,
         highest_level_completed=C.FINAL_LEVEL,
     )
-    assert triple_crown_met(st)
-    # Drop one tier -> not met
-    st_no_ammo = MilestoneState(
-        permanent_tier=C.Tier.BITCOIN,
-        owned_skins=frozenset(C.SKIN_KEYS),
-        energy_lifetime=10_000_000,
-        highest_level_completed=C.FINAL_LEVEL,
-    )
-    assert not triple_crown_met(st_no_ammo)
+    assert triple_crown_met(full)
+    # Drop attachments -> not met
+    no_att = MilestoneState(**{**full.__dict__,
+                                "owned_attachments": frozenset()})
+    assert not triple_crown_met(no_att)
+    # Drop one ammo tier -> not met
+    no_ammo = MilestoneState(**{**full.__dict__,
+                                 "permanent_tier": C.Tier.BITCOIN})
+    assert not triple_crown_met(no_ammo)
+    # Drop a skin -> not met
+    no_skin = MilestoneState(**{**full.__dict__,
+                                 "owned_skins": frozenset(C.SKIN_KEYS[:-1])})
+    assert not triple_crown_met(no_skin)
 
 
 def test_jekyll_survivor_only_after_secret_completed() -> None:
@@ -391,6 +398,7 @@ def test_jekyll_survivor_only_after_secret_completed() -> None:
     base = MilestoneState(
         permanent_tier=C.Tier.SATOSHI_LASER,
         owned_skins=frozenset(C.SKIN_KEYS),
+        owned_attachments=frozenset(C.ATTACHMENT_KEYS),
         energy_lifetime=10_000_000,
         highest_level_completed=C.FINAL_LEVEL,
         secret_completed=False,
@@ -463,6 +471,7 @@ def test_capstone_requires_all_others() -> None:
     st = MilestoneState(
         permanent_tier=C.Tier.SATOSHI_LASER,
         owned_skins=frozenset(C.SKIN_KEYS),
+        owned_attachments=frozenset(C.ATTACHMENT_KEYS),
         energy_lifetime=10_000_000,
         highest_level_completed=C.FINAL_LEVEL,
         secret_completed=True,

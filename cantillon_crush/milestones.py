@@ -21,6 +21,10 @@ class MilestoneState:
     energy_lifetime: int
     highest_level_completed: int
     secret_completed: bool = False
+    # All-attachments ownership added 2026-06-17 v0.13.12: Triple Crown now
+    # requires every purchasable item (tiers + skins + attachments), not
+    # just the tier+skin+level trifecta.
+    owned_attachments: frozenset = frozenset()
 
 
 def _all_ammo(st: MilestoneState) -> bool:
@@ -35,6 +39,10 @@ def _all_skins(st: MilestoneState) -> bool:
     return set(st.owned_skins) >= set(C.SKIN_KEYS)
 
 
+def _all_attachments(st: MilestoneState) -> bool:
+    return set(st.owned_attachments) >= set(C.ATTACHMENT_KEYS)
+
+
 def _is_met(kind: str, threshold: int, st: MilestoneState, met_so_far: set[str]) -> bool:
     if kind == "all_ammo":
         return _all_ammo(st)
@@ -43,7 +51,8 @@ def _is_met(kind: str, threshold: int, st: MilestoneState, met_so_far: set[str])
     if kind == "all_skins":
         return _all_skins(st)
     if kind == "triple_crown":
-        return _all_ammo(st) and _all_levels(st) and _all_skins(st)
+        return (_all_ammo(st) and _all_levels(st) and _all_skins(st)
+                and _all_attachments(st))
     if kind == "lifetime_energy":
         return st.energy_lifetime >= threshold
     if kind == "secret_completed":
@@ -55,11 +64,14 @@ def _is_met(kind: str, threshold: int, st: MilestoneState, met_so_far: set[str])
 
 
 def triple_crown_met(st: MilestoneState) -> bool:
-    """True when all skins, all levels, and all ammo tiers are unlocked.
+    """True when ALL purchasable content + every level is owned/cleared.
 
+    Renamed-in-spirit gate (kept the original function name for callers):
+    requires all skins, all levels, all ammo tiers, AND all attachments.
     The secret level becomes available once this is true.
     """
-    return _all_ammo(st) and _all_levels(st) and _all_skins(st)
+    return (_all_ammo(st) and _all_levels(st) and _all_skins(st)
+            and _all_attachments(st))
 
 
 # Keys of every milestone that is not the "all_milestones" capstone.

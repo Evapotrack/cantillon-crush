@@ -243,6 +243,7 @@ class GameEngine:
         return MilestoneState(
             permanent_tier=self.player.permanent_tier,
             owned_skins=frozenset(self.player.owned_skins),
+            owned_attachments=frozenset(self.player.owned_attachments),
             energy_lifetime=self.player.energy_lifetime,
             highest_level_completed=self.profile.highest_level_completed,
             secret_completed=bool(self.profile.settings.get("secret_completed", False)),
@@ -660,12 +661,21 @@ class GameEngine:
     def _buy_jekyll_survivor(self) -> None:
         """[B] on the milestones screen: pay the buyout to flip secret_completed.
 
-        This grants the Jekyll Survivor milestone (and the cascading capstone +
-        the Stink'n Candle secret skin) without having to beat the secret level.
+        Gated 2026-06-17 v0.13.12 behind the full Triple Crown (all levels
+        beaten + every purchasable item owned). The buyout is no longer a
+        shortcut — it's a post-prereq alternative to actually beating the
+        secret level fight.
         """
         assert self.profile is not None and self.player is not None
         if self.profile.settings.get("secret_completed", False):
             self.show_message("Already met", 1.5)
+            return
+        # Triple Crown prerequisite: every level beaten + every tier owned
+        # + every skin owned + every attachment owned.
+        from cantillon_crush.milestones import triple_crown_met
+        if not triple_crown_met(self._milestone_state()):
+            self.show_message(
+                "Buyout locked: complete all levels + own all items first", 2.6)
             return
         cost = C.SECRET_BUYOUT_ENERGY
         if self.player.energy_current < cost:
@@ -686,6 +696,12 @@ class GameEngine:
             self.profile.selected_skin = C.SECRET_SKIN_KEY
             self._save_profile()
             self.show_message("Skin Saved", 1.5)
+            return
+        # Buyout gated behind full Triple Crown (all levels + all items).
+        from cantillon_crush.milestones import triple_crown_met
+        if not triple_crown_met(self._milestone_state()):
+            self.show_message(
+                "Locked: complete all levels + own all items first", 2.6)
             return
         cost = C.SECRET_SKIN_BUYOUT_ENERGY
         if self.player.energy_current >= cost:
@@ -1378,10 +1394,18 @@ class GameEngine:
                 state_text = "owned (Stink'n)"
                 state_color = (180, 230, 180)
             else:
-                state_text = f"Buyout: {C.SECRET_SKIN_BUYOUT_ENERGY:,} Energy"
-                state_color = (C.GOLD_YELLOW
-                               if self.player.energy_current >= C.SECRET_SKIN_BUYOUT_ENERGY
-                               else (200, 160, 100))
+                # Only surface the buyout once the player has met the
+                # Triple Crown prerequisite. Otherwise show "LOCKED" so the
+                # buyout doesn't read as a shortcut.
+                from cantillon_crush.milestones import triple_crown_met as _tc
+                if _tc(self._milestone_state()):
+                    state_text = f"Buyout: {C.SECRET_SKIN_BUYOUT_ENERGY:,} Energy"
+                    state_color = (C.GOLD_YELLOW
+                                   if self.player.energy_current >= C.SECRET_SKIN_BUYOUT_ENERGY
+                                   else (200, 160, 100))
+                else:
+                    state_text = "Locked — beat all levels + own all items"
+                    state_color = (200, 160, 100)
             st = self.font_small.render(state_text, True, state_color)
             self.screen.blit(st, (tx, y + 50))
             return
@@ -1411,9 +1435,6 @@ class GameEngine:
         elif is_unlocked:
             state_text = "owned"
             state_color = (180, 180, 180)
-        elif key == C.MEWTWO_KEY:
-            state_text = "all skins first"
-            state_color = (220, 180, 100)
         else:
             state_text = f"{cost} Energy"
             state_color = (220, 180, 100)
@@ -1520,7 +1541,7 @@ class GameEngine:
             action = "[Space] equip"
         else:
             action = "[Space] buy"
-        bits = ["←/→ choose"]
+        bits = ["L/R choose"]
         if action:
             bits.append(action)
         bits.append("Backspace remove")
@@ -1855,7 +1876,7 @@ class GameEngine:
             action_hint = "[Enter] equip"
         else:
             action_hint = ""
-        bits = ["←/→ choose"]
+        bits = ["L/R choose"]
         if action_hint:
             bits.append(action_hint)
         bits.append("Esc back")
@@ -2026,10 +2047,13 @@ class GameEngine:
         self._center(self.font_med.render(theme_name, True, C.GOLD_YELLOW),
                      sh // 2 - 92)
 
-        # ─── Earnings + wallet/tier-progress strip ────────────────────
+        # ─── Currency used + Earnings ─────────────────────────────────
+        cur_name = C.CURRENCY_NAME[self.player.selected_tier].upper()
+        self._center(self.font_small.render(
+            f"Fired with: {cur_name}", True, C.GOLD_YELLOW), sh // 2 - 60)
         earned = lvl.energy_earned + C.LEVEL_COMPLETE_BONUS_COINS
         self._center(self.font_med.render(
-            f"Earned {earned} Energy", True, C.WHITE), sh // 2 - 40)
+            f"Earned {earned} Energy", True, C.WHITE), sh // 2 - 24)
 
         nxt = self.player.next_unlock_tier()
         if nxt is not None:
