@@ -530,8 +530,9 @@ PLAYER_INVULN_AFTER_HIT = 1.0
 #   v0.13.43: +4% more (cumulative 1.25) — new-profile L1/L2 testing
 #             still felt too soft per user playthrough on player3.
 #   v0.13.45: +12% more (cumulative 1.40) — L4/L5 still soft on Cowrie.
+#   v0.13.51: +5% more (cumulative 1.47) — L11 user playthrough request.
 # Knob it down for easier, up for harder; affects every level proportionally.
-GLOBAL_DIFFICULTY_MULT = 1.40
+GLOBAL_DIFFICULTY_MULT = 1.47
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Enemies (3 types per design spec)
