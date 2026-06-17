@@ -403,7 +403,10 @@ LASER_PIERCE_MAX = 5  # max enemies penetrated per beam-shot
 POWERUP_DURATION_SECONDS = 10.0  # how long the orange-laser mode lasts (was 7s)
 POWERUP_MAX_SHOTS = 22           # OR cap on shots, whichever expires first (was 15)
 POWERUP_MIN_LEVEL = 2            # orange-glow power-up dollars first appear at level 2
-POWERUP_GLOW_PROBABILITY = 0.018 # ~1.8% chance per spawn — infrequent rare treat
+# v0.13.21: 1.8% → 0.6%. Early-level playtest showed multiple orange-laser
+# dollars per run, which trivialized L2-L5. At ~60-100 spawns/run, 0.6%
+# averages well under one per level — back to being a treat.
+POWERUP_GLOW_PROBABILITY = 0.006
 POWERUP_DAMAGE = 999             # orange laser = insta-kill (most powerful, but brief)
 POWERUP_PIERCE = 8               # orange laser pierces more than the permanent red laser
 
