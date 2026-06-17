@@ -883,11 +883,39 @@ def skin_sprite(key: str, size: int | None = None) -> pygame.Surface:
         for ex in (cx - f(0.08), cx + f(0.08)):
             pygame.draw.circle(surf, (20, 20, 20), (ex, cy - f(0.02)), f(0.03))
     elif key == "cypherpunk":
-        pygame.draw.ellipse(surf, (40, 42, 50), (cx - f(0.30), cy - f(0.30), f(0.60), f(0.66)))  # hood
-        pygame.draw.ellipse(surf, (20, 20, 26), (cx - f(0.18), cy - f(0.10), f(0.36), f(0.34)))  # face shadow
-        pygame.draw.rect(surf, (10, 10, 10), (cx - f(0.16), cy - f(0.02), f(0.32), f(0.07)))     # shades
-        pygame.draw.rect(surf, (60, 200, 120), (cx - f(0.13), cy, f(0.06), f(0.03)))
-        pygame.draw.rect(surf, (60, 200, 120), (cx + f(0.07), cy, f(0.06), f(0.03)))
+        # Hood silhouette in deep slate, sharper-cut so it reads as a hood,
+        # not an oval. Pointed peak + draping shoulders.
+        hood = (38, 42, 52)
+        hood_dk = (22, 24, 34)
+        pygame.draw.polygon(surf, hood, [
+            (cx, cy - f(0.42)),
+            (cx - f(0.34), cy - f(0.12)),
+            (cx - f(0.30), cy + f(0.34)),
+            (cx + f(0.30), cy + f(0.34)),
+            (cx + f(0.34), cy - f(0.12)),
+        ])
+        # Inner face shadow (matrix-black under the hood)
+        pygame.draw.polygon(surf, hood_dk, [
+            (cx - f(0.20), cy - f(0.10)),
+            (cx + f(0.20), cy - f(0.10)),
+            (cx + f(0.18), cy + f(0.22)),
+            (cx - f(0.18), cy + f(0.22)),
+        ])
+        # Heavy black wraparound shades
+        pygame.draw.rect(surf, (8, 8, 10),
+                          (cx - f(0.20), cy - f(0.02), f(0.40), f(0.10)))
+        # Glowing green digital-rain eyes through the shades
+        pygame.draw.rect(surf, (90, 240, 140),
+                          (cx - f(0.15), cy + f(0.02), f(0.08), f(0.04)))
+        pygame.draw.rect(surf, (90, 240, 140),
+                          (cx + f(0.07), cy + f(0.02), f(0.08), f(0.04)))
+        # Subtle "01" hex glyph on the hood
+        try:
+            tf = pygame.font.SysFont("Courier", max(6, int(s * 0.08)), bold=True)
+        except Exception:
+            tf = pygame.font.SysFont(None, max(7, int(s * 0.09)), bold=True)
+        glyph = tf.render("01", True, (60, 180, 100))
+        surf.blit(glyph, glyph.get_rect(center=(cx, cy + f(0.30))))
     elif key in ("satoshi", "jesus", "messiah"):
         laser = C.LASER_RED
         if key in ("satoshi",):
@@ -903,12 +931,55 @@ def skin_sprite(key: str, size: int | None = None) -> pygame.Surface:
             pygame.draw.circle(surf, laser, (ex, cy), f(0.05))
             pygame.draw.circle(surf, (255, 255, 255), (ex, cy), f(0.02))
     elif key == "spiderman":
-        pygame.draw.circle(surf, (200, 40, 40), (cx, cy), f(0.30))
-        for a in (-0.3, 0.0, 0.3):
-            pygame.draw.line(surf, (20, 20, 20), (cx, cy - f(0.30)), (cx + int(a * s), cy + f(0.30)), 1)
-        pygame.draw.arc(surf, (20, 20, 20), (cx - f(0.28), cy - f(0.10), f(0.56), f(0.40)), 3.3, 6.1, 1)
-        pygame.draw.polygon(surf, C.WHITE, [(cx - f(0.16), cy), (cx - f(0.02), cy - f(0.04)), (cx - f(0.04), cy + f(0.10))])
-        pygame.draw.polygon(surf, C.WHITE, [(cx + f(0.16), cy), (cx + f(0.02), cy - f(0.04)), (cx + f(0.04), cy + f(0.10))])
+        # Red Spider-Man mask with iconic big white teardrop eye lenses
+        # and a fine black web pattern radiating from the forehead.
+        red = (210, 38, 38)
+        red_dk = (150, 20, 20)
+        webs = (16, 16, 20)
+        # Mask
+        pygame.draw.ellipse(surf, red,
+                             (cx - f(0.32), cy - f(0.32), f(0.64), f(0.66)))
+        pygame.draw.ellipse(surf, red_dk,
+                             (cx - f(0.32), cy - f(0.32), f(0.64), f(0.66)), 2)
+        # Radial web lines from the crown
+        import math as _m
+        crown = (cx, cy - f(0.30))
+        for ang_deg in range(-70, 71, 14):
+            r = _m.radians(ang_deg + 90)
+            x2 = crown[0] + int(_m.cos(r) * f(0.40))
+            y2 = crown[1] + int(_m.sin(r) * f(0.55))
+            pygame.draw.line(surf, webs, crown, (x2, y2), 1)
+        # Concentric arcs to make it read as a web
+        for rad in (f(0.18), f(0.30)):
+            pygame.draw.arc(surf, webs,
+                             (cx - rad, cy - f(0.30), rad * 2, f(0.60)),
+                             3.4, 6.0, 1)
+        # Big white teardrop lenses (the iconic Steve Ditko design)
+        pygame.draw.polygon(surf, C.WHITE, [
+            (cx - f(0.20), cy - f(0.06)),
+            (cx - f(0.05), cy - f(0.10)),
+            (cx - f(0.02), cy + f(0.04)),
+            (cx - f(0.18), cy + f(0.10)),
+        ])
+        pygame.draw.polygon(surf, C.WHITE, [
+            (cx + f(0.20), cy - f(0.06)),
+            (cx + f(0.05), cy - f(0.10)),
+            (cx + f(0.02), cy + f(0.04)),
+            (cx + f(0.18), cy + f(0.10)),
+        ])
+        # Lens outlines for sharpness
+        pygame.draw.polygon(surf, webs, [
+            (cx - f(0.20), cy - f(0.06)),
+            (cx - f(0.05), cy - f(0.10)),
+            (cx - f(0.02), cy + f(0.04)),
+            (cx - f(0.18), cy + f(0.10)),
+        ], 1)
+        pygame.draw.polygon(surf, webs, [
+            (cx + f(0.20), cy - f(0.06)),
+            (cx + f(0.05), cy - f(0.10)),
+            (cx + f(0.02), cy + f(0.04)),
+            (cx + f(0.18), cy + f(0.10)),
+        ], 1)
     elif key == "shrek":
         pygame.draw.circle(surf, (120, 170, 70), (cx, cy + f(0.02)), f(0.30))
         for ex in (cx - f(0.32), cx + f(0.32)):  # ear trumpets
@@ -918,8 +989,49 @@ def skin_sprite(key: str, size: int | None = None) -> pygame.Surface:
         pygame.draw.circle(surf, (20, 20, 20), (cx - f(0.10), cy - f(0.04)), f(0.02))
         pygame.draw.circle(surf, (20, 20, 20), (cx + f(0.10), cy - f(0.04)), f(0.02))
     elif key == "chief":
-        pygame.draw.ellipse(surf, (50, 110, 60), (cx - f(0.30), cy - f(0.28), f(0.60), f(0.64)))  # helmet
-        pygame.draw.polygon(surf, (180, 200, 120), [(cx - f(0.18), cy - f(0.02)), (cx + f(0.18), cy - f(0.02)), (cx + f(0.12), cy + f(0.12)), (cx - f(0.12), cy + f(0.12))])  # visor
+        # Master Chief Mjolnir helmet — distinctive elongated dome with a
+        # flat front, gold reflective visor, and a chin guard.
+        armor = (40, 90, 50)
+        armor_hi = (80, 140, 80)
+        armor_dk = (20, 50, 28)
+        visor_gold = (255, 200, 90)
+        visor_hot = (255, 240, 180)
+        # Helmet dome — taller-than-wide elongated ellipse
+        pygame.draw.ellipse(surf, armor,
+                             (cx - f(0.30), cy - f(0.34), f(0.60), f(0.70)))
+        pygame.draw.ellipse(surf, armor_dk,
+                             (cx - f(0.30), cy - f(0.34), f(0.60), f(0.70)), 2)
+        # Top crest highlight
+        pygame.draw.ellipse(surf, armor_hi,
+                             (cx - f(0.18), cy - f(0.32), f(0.36), f(0.10)))
+        # Visor — angular trapezoid across the eye line
+        pygame.draw.polygon(surf, visor_gold, [
+            (cx - f(0.22), cy - f(0.06)),
+            (cx + f(0.22), cy - f(0.06)),
+            (cx + f(0.18), cy + f(0.10)),
+            (cx - f(0.18), cy + f(0.10)),
+        ])
+        # Visor sheen
+        pygame.draw.polygon(surf, visor_hot, [
+            (cx - f(0.16), cy - f(0.04)),
+            (cx - f(0.06), cy - f(0.04)),
+            (cx - f(0.10), cy + f(0.02)),
+            (cx - f(0.18), cy + f(0.02)),
+        ])
+        # Visor frame
+        pygame.draw.polygon(surf, armor_dk, [
+            (cx - f(0.22), cy - f(0.06)),
+            (cx + f(0.22), cy - f(0.06)),
+            (cx + f(0.18), cy + f(0.10)),
+            (cx - f(0.18), cy + f(0.10)),
+        ], 2)
+        # Chin guard
+        pygame.draw.polygon(surf, armor_hi, [
+            (cx - f(0.16), cy + f(0.14)),
+            (cx + f(0.16), cy + f(0.14)),
+            (cx + f(0.12), cy + f(0.28)),
+            (cx - f(0.12), cy + f(0.28)),
+        ])
     elif key == "zombie":
         pygame.draw.circle(surf, (130, 170, 110), (cx, cy), f(0.30))
         for ex in (cx - f(0.10), cx + f(0.10)):
@@ -928,9 +1040,40 @@ def skin_sprite(key: str, size: int | None = None) -> pygame.Surface:
         for sx in range(int(cx - f(0.16)), int(cx + f(0.16)), max(1, f(0.06))):
             pygame.draw.line(surf, (60, 80, 50), (sx, cy + f(0.14)), (sx, cy + f(0.20)), 1)
     elif key == "astronaut":
-        pygame.draw.circle(surf, (235, 235, 240), (cx, cy), f(0.32))      # helmet
-        pygame.draw.ellipse(surf, (40, 60, 110), (cx - f(0.20), cy - f(0.16), f(0.40), f(0.32)))  # visor
-        pygame.draw.line(surf, (180, 200, 240), (cx - f(0.12), cy - f(0.08)), (cx - f(0.02), cy - f(0.10)), 2)  # glint
+        # White EVA helmet with a curved reflective gold/blue visor,
+        # neck ring, and a small American-flag patch on the suit collar.
+        shell = (240, 240, 245)
+        shell_dk = (170, 170, 180)
+        shell_hi = (255, 255, 255)
+        visor_dk = (12, 18, 38)
+        visor_blue = (60, 110, 200)
+        visor_hot = (200, 230, 255)
+        # Round helmet shell
+        pygame.draw.circle(surf, shell, (cx, cy - f(0.04)), f(0.34))
+        pygame.draw.circle(surf, shell_hi,
+                            (cx - f(0.10), cy - f(0.18)), f(0.05))
+        pygame.draw.circle(surf, shell_dk, (cx, cy - f(0.04)), f(0.34), 2)
+        # Visor — wide bubble across the upper face
+        pygame.draw.ellipse(surf, visor_dk,
+                             (cx - f(0.26), cy - f(0.18), f(0.52), f(0.32)))
+        pygame.draw.ellipse(surf, visor_blue,
+                             (cx - f(0.24), cy - f(0.16), f(0.48), f(0.28)))
+        # Earth/curve reflection on the visor
+        pygame.draw.ellipse(surf, (40, 90, 160),
+                             (cx - f(0.22), cy - f(0.04), f(0.36), f(0.18)))
+        pygame.draw.ellipse(surf, visor_hot,
+                             (cx - f(0.18), cy - f(0.14), f(0.18), f(0.08)))
+        # Helmet rim around the visor
+        pygame.draw.ellipse(surf, shell_dk,
+                             (cx - f(0.26), cy - f(0.18), f(0.52), f(0.32)), 2)
+        # Neck ring / chest strip
+        pygame.draw.rect(surf, shell_dk,
+                          (cx - f(0.20), cy + f(0.24), f(0.40), f(0.06)))
+        pygame.draw.rect(surf, shell_hi,
+                          (cx - f(0.20), cy + f(0.30), f(0.40), f(0.04)))
+        # Suit collar
+        pygame.draw.rect(surf, shell,
+                          (cx - f(0.26), cy + f(0.32), f(0.52), f(0.10)))
     elif key == "ash":
         pygame.draw.circle(surf, skin, (cx, cy + f(0.04)), f(0.26))
         pygame.draw.ellipse(surf, (200, 40, 40), (cx - f(0.30), cy - f(0.30), f(0.60), f(0.24)))  # cap top
@@ -939,12 +1082,81 @@ def skin_sprite(key: str, size: int | None = None) -> pygame.Surface:
         for ex in (cx - f(0.09), cx + f(0.09)):
             pygame.draw.circle(surf, (30, 30, 30), (ex, cy + f(0.02)), f(0.03))
     elif key == "mewtwo":
-        pygame.draw.ellipse(surf, (200, 180, 220), (cx - f(0.26), cy - f(0.30), f(0.52), f(0.66)))  # head
-        pygame.draw.polygon(surf, (200, 180, 220), [(cx - f(0.20), cy - f(0.24), ), (cx - f(0.30), cy - f(0.44)), (cx - f(0.08), cy - f(0.30))])  # ear
-        pygame.draw.polygon(surf, (200, 180, 220), [(cx + f(0.20), cy - f(0.24)), (cx + f(0.30), cy - f(0.44)), (cx + f(0.08), cy - f(0.30))])
-        pygame.draw.line(surf, (150, 120, 180), (cx + f(0.18), cy + f(0.10)), (cx + f(0.34), cy + f(0.30)), 3)  # tube
-        for ex in (cx - f(0.09), cx + f(0.09)):
-            pygame.draw.circle(surf, (110, 80, 160), (ex, cy), f(0.04))
+        # Mewtwo (Pokemon) — distinct silhouette: pear-shaped head with two
+        # backswept ears, large purple-rim eyes, neck tube curving back to
+        # the skull, and a hint of the iconic purple body below.
+        body_purple = (210, 180, 220)
+        body_pink = (245, 200, 215)
+        body_dk = (140, 110, 160)
+        eye_purple = (110, 60, 160)
+        eye_hot = (220, 180, 250)
+        # Head — pear shape, narrow at the top, wide at the cheeks
+        pygame.draw.polygon(surf, body_purple, [
+            (cx, cy - f(0.40)),                 # top of skull
+            (cx + f(0.22), cy - f(0.20)),       # right temple
+            (cx + f(0.26), cy + f(0.04)),       # right cheek
+            (cx + f(0.16), cy + f(0.22)),       # right jaw
+            (cx - f(0.16), cy + f(0.22)),       # left jaw
+            (cx - f(0.26), cy + f(0.04)),       # left cheek
+            (cx - f(0.22), cy - f(0.20)),       # left temple
+        ])
+        # Forehead highlight
+        pygame.draw.polygon(surf, body_pink, [
+            (cx, cy - f(0.36)),
+            (cx + f(0.10), cy - f(0.20)),
+            (cx - f(0.10), cy - f(0.20)),
+        ])
+        # Head outline
+        pygame.draw.polygon(surf, body_dk, [
+            (cx, cy - f(0.40)),
+            (cx + f(0.22), cy - f(0.20)),
+            (cx + f(0.26), cy + f(0.04)),
+            (cx + f(0.16), cy + f(0.22)),
+            (cx - f(0.16), cy + f(0.22)),
+            (cx - f(0.26), cy + f(0.04)),
+            (cx - f(0.22), cy - f(0.20)),
+        ], 2)
+        # Two ears swept back from the top of the skull
+        pygame.draw.polygon(surf, body_purple, [
+            (cx - f(0.10), cy - f(0.38)),
+            (cx - f(0.30), cy - f(0.46)),
+            (cx - f(0.16), cy - f(0.24)),
+        ])
+        pygame.draw.polygon(surf, body_purple, [
+            (cx + f(0.10), cy - f(0.38)),
+            (cx + f(0.30), cy - f(0.46)),
+            (cx + f(0.16), cy - f(0.24)),
+        ])
+        pygame.draw.polygon(surf, body_dk, [
+            (cx - f(0.10), cy - f(0.38)),
+            (cx - f(0.30), cy - f(0.46)),
+            (cx - f(0.16), cy - f(0.24)),
+        ], 1)
+        pygame.draw.polygon(surf, body_dk, [
+            (cx + f(0.10), cy - f(0.38)),
+            (cx + f(0.30), cy - f(0.46)),
+            (cx + f(0.16), cy - f(0.24)),
+        ], 1)
+        # Eyes — large almond-shaped, deep purple
+        for ex in (cx - f(0.11), cx + f(0.11)):
+            pygame.draw.ellipse(surf, eye_purple,
+                                 (ex - f(0.05), cy - f(0.06), f(0.10), f(0.10)))
+            pygame.draw.ellipse(surf, eye_hot,
+                                 (ex - f(0.04), cy - f(0.05), f(0.04), f(0.04)))
+        # Small mouth — short line
+        pygame.draw.line(surf, body_dk,
+                          (cx - f(0.04), cy + f(0.12)),
+                          (cx + f(0.04), cy + f(0.12)), 2)
+        # Iconic neck tube — thick curve from base of skull around to back
+        pygame.draw.arc(surf, body_dk,
+                         (cx + f(0.06), cy + f(0.10), f(0.32), f(0.34)),
+                         -1.4, 1.2, 5)
+        pygame.draw.arc(surf, body_purple,
+                         (cx + f(0.08), cy + f(0.12), f(0.28), f(0.30)),
+                         -1.4, 1.2, 3)
+        # Suggested shoulders peeking under the head
+        pygame.draw.ellipse(surf, body_purple,
+                             (cx - f(0.22), cy + f(0.22), f(0.44), f(0.18)))
     elif key == "stinkn_candle":
         # Secret 13th skin from the Stink'n artwork: tall green wax candle
         # with a melt-drip down the left side, topped by an oversized curling
