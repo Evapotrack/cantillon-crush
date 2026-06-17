@@ -1571,14 +1571,18 @@ class GameEngine:
         heart = sprites.heart_sprite()
         for i in range(self.player.lives):
             self.screen.blit(heart, (10 + i * 22, 10))
-        # Energy progress (wallet + this run) toward the next tier unlock.
+        # Energy this run + wallet, with a clear "have / need" framing.
         nxt = self.player.next_unlock_tier()
+        wallet_plus_run = self.player.energy_current + self.player.run_energy
         if nxt is not None:
-            wallet_plus_run = self.player.energy_current + self.player.run_energy
-            prog = (f"Energy: {wallet_plus_run}/{self.player.next_unlock_cost()}"
-                    f" -> {C.CURRENCY_NAME[nxt]}")
+            cost = self.player.next_unlock_cost()
+            cur_name = C.CURRENCY_NAME[nxt]
+            if wallet_plus_run >= cost:
+                prog = f"Energy: {wallet_plus_run}  |  {cur_name} ready"
+            else:
+                prog = f"Energy: {wallet_plus_run}  |  need {cost - wallet_plus_run} more for {cur_name}"
         else:
-            prog = f"Energy: {self.player.energy_current + self.player.run_energy} (max tier)"
+            prog = f"Energy: {wallet_plus_run}  |  max tier"
         ps = self.font_small.render(prog, True, C.GOLD_YELLOW)
         self.screen.blit(ps, (sw // 2 - ps.get_width() // 2, 10))
         lvls = self.font_small.render(f"Level {lvl.level_number}", True, (180, 180, 180))
@@ -1604,12 +1608,19 @@ class GameEngine:
         nxt = self.player.next_unlock_tier()
         if nxt is not None:
             cost = self.player.next_unlock_cost()
-            self._center(self.font_small.render(
-                f"Wallet: {self.player.energy_current}/{cost} toward {C.CURRENCY_NAME[nxt]}",
-                True, (200, 200, 120)), sh // 2 + 12)
+            wallet = self.player.energy_current
+            cur_name = C.CURRENCY_NAME[nxt]
+            if wallet >= cost:
+                msg = f"Wallet: {wallet} Energy   |   {cur_name} ready (costs {cost})"
+                color = C.GOLD_YELLOW
+            else:
+                msg = f"Wallet: {wallet} Energy   |   need {cost - wallet} more for {cur_name}"
+                color = (200, 200, 120)
+            self._center(self.font_small.render(msg, True, color), sh // 2 + 12)
         else:
             self._center(self.font_small.render(
-                "All currencies unlocked", True, (200, 200, 120)), sh // 2 + 12)
+                f"Wallet: {self.player.energy_current} Energy   |   All currencies unlocked",
+                True, (200, 200, 120)), sh // 2 + 12)
         self._center(self.font_small.render(
             "[Space] next level   [Esc] menu", True, (180, 180, 180)), sh // 2 + 70)
 
