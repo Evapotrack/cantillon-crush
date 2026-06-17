@@ -44,6 +44,14 @@ _SFX_LAST_PLAY: dict[str, float] = {}
 _SFX_SUPPRESS_WINDOW = 0.08
 # Master SFX volume — independent of the music volume controls.
 SFX_VOLUME = 0.55
+# Per-key volume multipliers applied on top of SFX_VOLUME at load time.
+# The standard-enemy impact tick fires on every projectile hit, so it
+# sits well below the rarer banker / alien sounds in the mix.
+_SFX_VOLUME_MULT = {
+    "impact": 0.15,       # very quiet — texture, not feedback
+    "banker_ouch": 1.0,
+    "alien_laser": 1.0,
+}
 # Loaded but stopped — used so resuming the menu theme after gameplay doesn't
 # re-stream the file from disk every time.
 _LOADED_TRACK: str | None = None
@@ -330,7 +338,7 @@ def _load_sfx() -> None:
             continue
         try:
             snd = pygame.mixer.Sound(str(path))
-            snd.set_volume(SFX_VOLUME)
+            snd.set_volume(SFX_VOLUME * _SFX_VOLUME_MULT.get(key, 1.0))
             _SFX[key] = snd
         except (pygame.error, OSError):
             pass

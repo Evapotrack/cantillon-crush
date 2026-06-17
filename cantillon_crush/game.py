@@ -1277,11 +1277,14 @@ class GameEngine:
             for enemy in lvl.enemies[:]:
                 if enemy.get_rect().colliderect(proj_rect):
                     killed = enemy.take_damage(self.player.damage_per_shot)
-                    # Alien hits get a laser zap; standard enemies stay
-                    # silent (impact tick was annoying per playthrough).
+                    # Aliens get a full-volume laser zap; standard enemies
+                    # get a very quiet tick (per-key volume mult keeps the
+                    # spam-prone sound subtle texture, not feedback noise).
                     if enemy.enemy_type in (C.EnemyType.KARDASHEV_ALIEN,
                                               C.EnemyType.KARDASHEV_SCATTER):
                         audio.play_sfx("alien_laser")
+                    else:
+                        audio.play_sfx("impact")
                     if killed and enemy.quantum_bomb:
                         self._detonate_quantum(lvl)
                         if proj in lvl.player_projectiles:
