@@ -54,7 +54,7 @@ GAMEPLAY_VOLUME = 0.45  # slightly quieter so SFX (planned) can sit on top
 # the level — once a "skip the slow intro" decision is made for the gold
 # track, it applies to every gold-tier level (v0.13.23 policy).
 _TRACK_AUDIO_OFFSET: dict[str, float] = {
-    "gameplay_cowrie": 0.0,    # default; L1/L2 overridden below
+    "gameplay_cowrie": 13.0,   # L1/L2 — was per-level L1=11/L2=2, now unified
     "gameplay_silver": 0.0,
     "gameplay_gold": 9.0,      # L8/L9/L10 (was 5/0/7) — unified +4s on L8
     "gameplay_bitcoin": 10.0,  # L11/L12/L13/L14 — was 7.0, +3s per L12 request
@@ -66,8 +66,7 @@ _TRACK_AUDIO_OFFSET: dict[str, float] = {
 # offset than its track default (e.g. the very long L1 intro on the cowrie
 # track). Entries here win over _TRACK_AUDIO_OFFSET.
 _LEVEL_AUDIO_OFFSET: dict[int, float] = {
-    1: 11.0,    # L1 Barter & Cattle — slow ~11s intro
-    2: 2.0,     # L2 Cowrie Shells — skip first 2s
+    # Currently empty — every track-sharing block is unified.
 }
 
 
