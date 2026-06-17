@@ -363,17 +363,18 @@ class GameEngine:
             # LASER_BLOCK_TUNING dict so L15 isn't a brick wall.
             base_banker_mult *= C.laser_block_setting(level_number, "banker_mult", 1.0)
             banker.level_difficulty_multiplier = base_banker_mult
-            # v0.13.60: standard-level spawn floor lowered 0.40 -> 0.34s.
-            # Previously L9 hit the floor and L9-L17 all spawned at the
-            # same rate, so the mid-game never got busier than L9.
-            # Laser block keeps its own per-level floor via the dict.
-            floor = C.laser_block_setting(level_number, "spawn_floor", 0.34)
+            # v0.13.61: spawn slope steepened 0.10 -> 0.13/level so the
+            # mid-game actually tightens. L8 was sitting at 0.45s — way
+            # above the floor — because slope 0.10 was too gentle. New
+            # slope drops L8 to ~0.32s (29% faster spawn).
+            # Floor also dropped 0.34 -> 0.28s so L11+ stays tight.
+            floor = C.laser_block_setting(level_number, "spawn_floor", 0.28)
             spawn_interval = max(
-                floor, (ENEMY_SPAWN_INTERVAL_BASE - (level_number - 1) * 0.10)
+                floor, (ENEMY_SPAWN_INTERVAL_BASE - (level_number - 1) * 0.13)
                 / C.GLOBAL_DIFFICULTY_MULT)
-            # v0.13.59: bumped 70+11L -> 75+12L after L7 still slightly
-            # too easy. L1: 81 -> 87, L7: 147 -> 159, L17: 257 -> 279.
-            enemies_to_spawn = int(75 + level_number * 12)
+            # v0.13.61: bumped 75+12L -> 80+13L after L8 still too easy
+            # on Silver + Cannabis. L8: 171 -> 184 (+8%), L17: 279 -> 301.
+            enemies_to_spawn = int(80 + level_number * 13)
             enemies_to_spawn = int(enemies_to_spawn
                                     * C.laser_block_setting(level_number, "count_mult", 1.0))
             # Kardashev bonus level (L18): roughly double the spawn density
