@@ -342,7 +342,10 @@ class GameEngine:
             assert self.profile is not None and self.player is not None
             max_level = C.highest_unlocked_level(self.player.permanent_tier)
             from cantillon_crush.milestones import triple_crown_met as _tc
-            secret_open = _tc(self._milestone_state())
+            # Secret level appears once it's been unlocked (Triple Crown) OR
+            # purchased (Jekyll Survivor buyout flips secret_completed).
+            secret_open = (_tc(self._milestone_state()) or
+                           bool(self.profile.settings.get("secret_completed", False)))
             # The level list, ascending (oldest -> newest -> secret if any).
             choices = list(range(1, max_level + 1))
             if secret_open:
@@ -1268,7 +1271,9 @@ class GameEngine:
         # If Triple Crown is met, the secret Jekyll level appears at the very top.
         levels_desc = list(range(max_level, 0, -1))
         from cantillon_crush.milestones import triple_crown_met
-        if triple_crown_met(self._milestone_state()):
+        secret_open = (triple_crown_met(self._milestone_state()) or
+                       bool(self.profile.settings.get("secret_completed", False)))
+        if secret_open:
             levels_desc.insert(0, C.SECRET_LEVEL_NUMBER)
         visible = 9
         # Position of the cursor within the descending list (clamp if missing).

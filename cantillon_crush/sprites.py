@@ -1225,32 +1225,139 @@ def stinkn_logo(width: int = 360) -> pygame.Surface:
         except (pygame.error, FileNotFoundError):
             pass
 
-    # Procedural fallback in the brand style: purple "STINK'N" + yellow flame.
-    h = int(width * 0.42)
+    # Procedural fallback designed to closely echo the official Stink'n brand
+    # art: bold cartoon purple "STINK'N" with a thick black outline, the "I"
+    # replaced by a drippy purple candle, and a big curling yellow flame
+    # rising up and to the left from above the candle.
+    #
+    # This is a stand-in until the real PNG is dropped into assets/stinkn/.
+    h = int(width * 0.78)   # tall enough to fit the big curling flame above
     surf = _new_surface(width, h)
-    try:
-        font = pygame.font.SysFont("Arial Black,Impact,Arial", int(h * 0.5), bold=True)
-    except Exception:
-        font = pygame.font.SysFont(None, int(h * 0.55), bold=True)
-    # Drop-shadow / ink outline by blitting offset dark copies.
-    ink_txt = font.render("STINK'N", True, C.STINKN_INK)
-    purple_txt = font.render("STINK'N", True, C.STINKN_PURPLE)
-    tx = (width - purple_txt.get_width()) // 2
-    ty = h - purple_txt.get_height() - int(h * 0.05)
-    for dx, dy in ((-2, 0), (2, 0), (0, 2), (0, -2), (2, 2)):
-        surf.blit(ink_txt, (tx + dx, ty + dy))
-    surf.blit(purple_txt, (tx, ty))
-    # A little yellow flame rising off the top.
-    fcx, fcy = width // 2, int(h * 0.26)
-    glow = _new_surface(width, h)
-    pygame.draw.circle(glow, (*C.STINKN_YELLOW, 80), (fcx, fcy), int(h * 0.22))
-    surf.blit(glow, (0, 0))
-    pygame.draw.polygon(surf, C.STINKN_YELLOW, [
-        (fcx, fcy - int(h * 0.22)), (fcx - int(h * 0.12), fcy + int(h * 0.06)),
-        (fcx + int(h * 0.12), fcy + int(h * 0.06))])
-    pygame.draw.polygon(surf, (250, 160, 40), [
-        (fcx, fcy - int(h * 0.10)), (fcx - int(h * 0.06), fcy + int(h * 0.05)),
-        (fcx + int(h * 0.06), fcy + int(h * 0.05))])
+
+    purple = C.STINKN_PURPLE
+    purple_lt = C.STINKN_PURPLE_LT
+    purple_dk = C.STINKN_PURPLE_DK
+    yellow = C.STINKN_YELLOW
+    yellow_dk = (210, 180, 60)
+    ink = C.STINKN_INK
+
+    # Word baseline area lives in the lower 55% of the canvas.
+    word_h = int(h * 0.55)
+    word_y = int(h * 0.42)
+
+    # Render the word in two passes (S T _ N K ' N — middle slot reserved
+    # for the candle) so we can substitute the candle for the "I" cleanly.
+    # Auto-size the font down until the whole thing fits inside `width`.
+    max_w = int(width * 0.94)
+    font_size = int(word_h * 0.9)
+    while font_size > 8:
+        try:
+            font = pygame.font.SysFont(
+                "Arial Black,Impact,Arial Bold,Arial", font_size, bold=True)
+        except Exception:
+            font = pygame.font.SysFont(None, font_size, bold=True)
+        left = font.render("ST", True, purple)
+        right = font.render("NK'N", True, purple)
+        candle_w = int(font_size * 0.32)
+        total_w = left.get_width() + candle_w + right.get_width() + int(font_size * 0.05)
+        if total_w <= max_w:
+            break
+        font_size -= 4
+    left_ink = font.render("ST", True, ink)
+    right_ink = font.render("NK'N", True, ink)
+    candle_h = int(font_size * 0.85)
+    start_x = (width - total_w) // 2
+
+    # Thick black outline by stamping the ink renderings at small offsets.
+    for dx, dy in ((-3, 0), (3, 0), (0, -3), (0, 3),
+                   (-2, -2), (2, -2), (-2, 2), (2, 2)):
+        surf.blit(left_ink, (start_x + dx, word_y + dy))
+        surf.blit(right_ink,
+                  (start_x + left.get_width() + candle_w + int(font_size * 0.05) + dx,
+                   word_y + dy))
+    surf.blit(left, (start_x, word_y))
+    surf.blit(right,
+              (start_x + left.get_width() + candle_w + int(font_size * 0.05),
+               word_y))
+
+    # Candle replacing the "I": purple body with a heavier purple drip down
+    # the front and a tiny purple wick stub at the top.
+    cd_x = start_x + left.get_width() + int(font_size * 0.025)
+    cd_y = word_y + int(font_size * 0.12)
+    cd_w = candle_w
+    cd_h = candle_h
+    pygame.draw.rect(surf, purple, (cd_x, cd_y, cd_w, cd_h))
+    # Lighter highlight strip on the left side of the candle (curvature).
+    pygame.draw.rect(surf, purple_lt,
+                     (cd_x + int(cd_w * 0.10), cd_y, int(cd_w * 0.18), cd_h))
+    # Heavy melt-drip down the front, hanging below the candle base.
+    drip_top = cd_y + int(cd_h * 0.45)
+    drip_pts = [
+        (cd_x, drip_top),
+        (cd_x + int(cd_w * 0.55), drip_top - int(cd_h * 0.06)),
+        (cd_x + cd_w, drip_top + int(cd_h * 0.05)),
+        (cd_x + cd_w, cd_y + cd_h + int(cd_h * 0.18)),
+        (cd_x + int(cd_w * 0.60), cd_y + cd_h + int(cd_h * 0.32)),
+        (cd_x + int(cd_w * 0.20), cd_y + cd_h + int(cd_h * 0.12)),
+        (cd_x, cd_y + cd_h),
+    ]
+    pygame.draw.polygon(surf, purple_lt, drip_pts)
+    pygame.draw.polygon(surf, ink, drip_pts, 3)
+    # Wick stub at the top (the candle's "I" cap)
+    pygame.draw.rect(surf, purple_dk,
+                     (cd_x + int(cd_w * 0.30), cd_y - int(cd_h * 0.10),
+                      int(cd_w * 0.40), int(cd_h * 0.10)))
+    # Candle outline
+    pygame.draw.rect(surf, ink, (cd_x, cd_y, cd_w, cd_h), 3)
+
+    # Big curling yellow flame above the candle, arcing up and back to the
+    # LEFT — the signature element of the brand art.
+    flame_cx = cd_x + cd_w // 2
+    flame_cy = cd_y - int(cd_h * 0.30)
+    # Main yellow blob
+    flame_w = int(font_size * 0.85)
+    flame_h = int(font_size * 0.75)
+    pygame.draw.ellipse(surf, yellow,
+                        (flame_cx - flame_w // 2, flame_cy - flame_h // 2,
+                         flame_w, flame_h))
+    # The curling tail flicking left, made of two stacked shapes for a curve.
+    curl_pts = [
+        (flame_cx - int(flame_w * 0.18), flame_cy + int(flame_h * 0.05)),
+        (flame_cx - int(flame_w * 0.62), flame_cy + int(flame_h * 0.18)),
+        (flame_cx - int(flame_w * 0.78), flame_cy - int(flame_h * 0.05)),
+        (flame_cx - int(flame_w * 0.58), flame_cy - int(flame_h * 0.18)),
+        (flame_cx - int(flame_w * 0.32), flame_cy - int(flame_h * 0.30)),
+        (flame_cx - int(flame_w * 0.05), flame_cy - int(flame_h * 0.10)),
+    ]
+    pygame.draw.polygon(surf, yellow, curl_pts)
+    # Top licks pointing up + slightly left.
+    lick_pts = [
+        (flame_cx - int(flame_w * 0.10), flame_cy - int(flame_h * 0.30)),
+        (flame_cx - int(flame_w * 0.28), flame_cy - int(flame_h * 0.62)),
+        (flame_cx - int(flame_w * 0.02), flame_cy - int(flame_h * 0.42)),
+        (flame_cx + int(flame_w * 0.18), flame_cy - int(flame_h * 0.55)),
+        (flame_cx + int(flame_w * 0.22), flame_cy - int(flame_h * 0.25)),
+    ]
+    pygame.draw.polygon(surf, yellow, lick_pts)
+    # Subtle darker yellow shading along the bottom of the blob.
+    pygame.draw.ellipse(surf, yellow_dk,
+                        (flame_cx - flame_w // 3, flame_cy + int(flame_h * 0.05),
+                         int(flame_w * 0.7), int(flame_h * 0.25)))
+    # Thick black outline on the flame silhouette (per brand style).
+    pygame.draw.ellipse(surf, ink,
+                        (flame_cx - flame_w // 2, flame_cy - flame_h // 2,
+                         flame_w, flame_h), 3)
+    pygame.draw.polygon(surf, ink, curl_pts, 3)
+    pygame.draw.polygon(surf, ink, lick_pts, 3)
+    # Two tiny dot-eyes on the flame (the brand art has them).
+    pygame.draw.circle(surf, ink,
+                       (flame_cx + int(flame_w * 0.10),
+                        flame_cy - int(flame_h * 0.05)),
+                       max(2, int(flame_w * 0.025)))
+    pygame.draw.circle(surf, ink,
+                       (flame_cx + int(flame_w * 0.22),
+                        flame_cy + int(flame_h * 0.05)),
+                       max(2, int(flame_w * 0.020)))
 
     _SPRITE_CACHE[cache_key] = surf
     return surf
