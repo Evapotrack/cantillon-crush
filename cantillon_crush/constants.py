@@ -194,13 +194,30 @@ STANDARD_HP_GROWTH_START_LEVEL = 5
 # Bitcoin ammo + max attachment.
 STANDARD_HP_GROWTH_PER_LEVEL = 0.09
 
+# v0.13.30: Laser block (L15-L17) is the standard-game endgame; it should
+# feel like a real final-stretch fight, not a coast. Two compounding knobs:
+#   * an extra HP multiplier on top of the standard curve (1.25x → L17
+#     hyperinflation goes from 8 HP to 10 HP, requiring multiple Bitcoin
+#     shots even with Pirate Sword sparks)
+#   * a tighter spawn-interval floor (0.28s vs the 0.40s used elsewhere)
+#     since the standard formula was capping out at 0.40s by L14 and the
+#     screen never got dense enough to overwhelm Bitcoin+Pirate
+LASER_BLOCK_HP_BONUS_MULT = 1.45
+LASER_BLOCK_SPAWN_FLOOR = 0.22
+LASER_BLOCK_COUNT_MULT = 1.30      # +30% enemies in the Laser block
+LASER_BLOCK_LEVELS = range(15, 18)  # L15, L16, L17
+
 
 def standard_level_hp_mult(level_number: int) -> float:
     """HP multiplier for standard-level enemies. 1.0 below the growth-start
     level; grows linearly above it. Stops at the bonus/secret levels which
-    use their own dedicated mults."""
+    use their own dedicated mults. The Laser block (L15-L17) gets an
+    additional bonus multiplier so it actually punishes Bitcoin loadouts."""
     delta = level_number - STANDARD_HP_GROWTH_START_LEVEL
-    return 1.0 + max(0.0, STANDARD_HP_GROWTH_PER_LEVEL * delta)
+    base = 1.0 + max(0.0, STANDARD_HP_GROWTH_PER_LEVEL * delta)
+    if level_number in LASER_BLOCK_LEVELS:
+        base *= LASER_BLOCK_HP_BONUS_MULT
+    return base
 
 
 def tier_for_level(level_number: int) -> "Tier":

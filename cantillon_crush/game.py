@@ -334,10 +334,19 @@ class GameEngine:
             # Enemy count 50+8L -> 55+9L (~10% longer per level).
             banker.level_difficulty_multiplier = (
                 1.0 + 0.09 * (level_number - 1)) * C.GLOBAL_DIFFICULTY_MULT
+            # v0.13.30: Laser block (L15-L17) endgame fight — lower spawn
+            # floor so the screen actually fills, +30% enemy count, and
+            # LASER_BLOCK_HP_BONUS_MULT picks up HP elsewhere. Even with
+            # Laser-tier (10 dmg) pierce-5 + max attachment the hyper-
+            # inflation chaff now takes 2 shots and density forces motion.
+            in_laser_block = level_number in C.LASER_BLOCK_LEVELS
+            floor = C.LASER_BLOCK_SPAWN_FLOOR if in_laser_block else 0.4
             spawn_interval = max(
-                0.4, (ENEMY_SPAWN_INTERVAL_BASE - (level_number - 1) * 0.07)
+                floor, (ENEMY_SPAWN_INTERVAL_BASE - (level_number - 1) * 0.07)
                 / C.GLOBAL_DIFFICULTY_MULT)
             enemies_to_spawn = int(55 + level_number * 9)
+            if in_laser_block:
+                enemies_to_spawn = int(enemies_to_spawn * C.LASER_BLOCK_COUNT_MULT)
             # Kardashev bonus level (L18): roughly double the spawn density
             # and count of L17. Combined with KARDASHEV_LEVEL_ENEMY_HP_MULT
             # this gives the alien chaff real teeth against Laser+Pirate
