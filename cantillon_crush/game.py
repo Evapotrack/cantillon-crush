@@ -329,19 +329,15 @@ class GameEngine:
             if theme_key in C.MODERN_BANKER_KEYS:
                 archetype = C.BankerArchetype.TECH_CBDC
             banker = Banker(archetype=archetype, x=C.BASE_WIDTH / 2)
-            # v0.13.21: pulled the early-level curve up. Old 0.05/level growth
-            # made L1-L5 nearly identical (1.20→1.40 banker mult, 1.17s→0.96s
-            # spawn). New 0.08/level + a tighter spawn slope so L5 is
-            # meaningfully harder than L1 instead of "same level, different
-            # background".
+            # v0.13.24 mid-playthrough tuning: small bump to length + curve.
+            # Banker growth 0.08 -> 0.09/level (~5-7% harder mid-game).
+            # Enemy count 50+8L -> 55+9L (~10% longer per level).
             banker.level_difficulty_multiplier = (
-                1.0 + 0.08 * (level_number - 1)) * C.GLOBAL_DIFFICULTY_MULT
+                1.0 + 0.09 * (level_number - 1)) * C.GLOBAL_DIFFICULTY_MULT
             spawn_interval = max(
                 0.4, (ENEMY_SPAWN_INTERVAL_BASE - (level_number - 1) * 0.07)
                 / C.GLOBAL_DIFFICULTY_MULT)
-            # Doubled 2026-06-17 (v0.13.1) for meatier levels: was 25 + 4L
-            # (~45s at L1), now 50 + 8L (~90s at L1, ~3min at L17).
-            enemies_to_spawn = int(50 + level_number * 8)
+            enemies_to_spawn = int(55 + level_number * 9)
             # Kardashev bonus level (L18): roughly double the spawn density
             # and count of L17. Combined with KARDASHEV_LEVEL_ENEMY_HP_MULT
             # this gives the alien chaff real teeth against Laser+Pirate
