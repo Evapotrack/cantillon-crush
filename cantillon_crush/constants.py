@@ -209,6 +209,21 @@ SKIN_KEYS = [k for k, _n, _c in SKINS]
 SKIN_NAME = {k: n for k, n, _c in SKINS}
 SKIN_COST = {k: c for k, _n, c in SKINS}
 
+# Secret 13th skin — auto-unlocked when Jekyll Survivor milestone fires.
+# Lives outside the regular wardrobe (Triple Crown / Full Wardrobe count only
+# the 12 main skins above) so it doesn't break the bootstrap order.
+SECRET_SKIN_KEY = "stinkn_candle"
+SECRET_SKIN_NAME = "Stink'n Candle"
+SECRET_SKIN_DESC = "The reward for surviving Jekyll Island. Auto-unlocked."
+# "Ridiculous-but-fair" buyout: ~25M Energy — well above the minimum grind
+# floor for the legit unlock path. Anyone willing to pay this much has played
+# enough that handing over the cosmetic is fine. Tunable. Applied to every
+# secret item that isn't otherwise unreachable.
+SECRET_BUYOUT_ENERGY = 25_000_000
+SECRET_SKIN_BUYOUT_ENERGY = SECRET_BUYOUT_ENERGY
+ALL_SKIN_KEYS = SKIN_KEYS + [SECRET_SKIN_KEY]
+ALL_SKIN_NAME = {**SKIN_NAME, SECRET_SKIN_KEY: SECRET_SKIN_NAME}
+
 SKIN_DESC = {
     "pirate": "Yarr. Plunders fiat on the high seas.",
     "miner": "Digs for sound money one block at a time.",
@@ -222,6 +237,7 @@ SKIN_DESC = {
     "jesus": "'Unjust weights are an abomination in the eyes of the Lord.' - Proverbs",
     "ash": "Gotta crush 'em all.",
     "mewtwo": "The ultimate clone. Unlocked only after every other skin.",
+    "stinkn_candle": "Green wax, yellow flame. Bestowed for surviving Jekyll Island.",
 }
 
 

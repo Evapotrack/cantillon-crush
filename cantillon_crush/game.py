@@ -166,7 +166,11 @@ class GameEngine:
         )
 
     def _check_milestones(self) -> None:
-        """Detect newly-met milestones and queue a toast per strain candle."""
+        """Detect newly-met milestones and queue a toast per strain candle.
+
+        Side effect: Jekyll Survivor auto-grants the secret 13th skin
+        (Stink'n Candle).
+        """
         if self.profile is None or self.player is None:
             return
         already = set(self.profile.milestones_met)
@@ -175,6 +179,11 @@ class GameEngine:
             self.profile.milestones_met.append(key)
             title, _desc, _strain = milestone_info(key)
             self.queue_message(f"Milestone: {title}", 2.4, C.STINKN_YELLOW)
+            if key == "jekyll_survivor" and C.SECRET_SKIN_KEY not in self.player.owned_skins:
+                self.player.owned_skins.append(C.SECRET_SKIN_KEY)
+                self.queue_message(
+                    f"Secret Skin Unlocked: {C.SECRET_SKIN_NAME}",
+                    2.4, C.STINKN_YELLOW)
         if new:
             self._save_profile()
 
@@ -355,6 +364,8 @@ class GameEngine:
         if s == GameState.MILESTONES:
             if key == KEY_ESCAPE:
                 self._to(GameState.MAIN_MENU)
+            elif key == pygame.K_b:
+                self._buy_jekyll_survivor()
             return True
 
         if s == GameState.SKIN_SELECT:
@@ -452,7 +463,7 @@ class GameEngine:
 
     def _handle_skin_select_key(self, key: int) -> None:
         assert self.profile is not None and self.player is not None
-        n = len(C.SKINS)
+        n = len(C.SKINS) + 1   # +1 for the secret Stink'n Candle card
         if key == KEY_ESCAPE:
             self._to(GameState.MAIN_MENU)
             return
@@ -471,6 +482,10 @@ class GameEngine:
             self._save_profile()
             self.show_message("Default skin", 1.2)
         elif key in (KEY_FIRE, pygame.K_RETURN):
+            # Cursor 0..len(SKINS)-1 = main wardrobe; len(SKINS) = secret card.
+            if self.skin_cursor == len(C.SKINS):
+                self._handle_secret_skin_action()
+                return
             skin_key = C.SKIN_KEYS[self.skin_cursor]
             if skin_key in self.player.owned_skins:
                 self.player.skin = skin_key
@@ -491,6 +506,48 @@ class GameEngine:
                 else:
                     need = cost - self.player.energy_current
                     self.show_message(f"Need {need} more Energy", 2.0)
+
+    def _buy_jekyll_survivor(self) -> None:
+        """[B] on the milestones screen: pay the buyout to flip secret_completed.
+
+        This grants the Jekyll Survivor milestone (and the cascading capstone +
+        the Stink'n Candle secret skin) without having to beat the secret level.
+        """
+        assert self.profile is not None and self.player is not None
+        if self.profile.settings.get("secret_completed", False):
+            self.show_message("Already met", 1.5)
+            return
+        cost = C.SECRET_BUYOUT_ENERGY
+        if self.player.energy_current < cost:
+            need = cost - self.player.energy_current
+            self.show_message(f"Buyout: {cost:,} Energy (need {need:,} more)", 2.5)
+            return
+        self.player.energy_current -= cost
+        self.profile.settings["secret_completed"] = True
+        self._save_profile()
+        self.queue_message("Secret Bought: Jekyll Survivor", 2.4, C.STINKN_YELLOW)
+        self._check_milestones()
+
+    def _handle_secret_skin_action(self) -> None:
+        """Equip the secret skin if owned, else buy it for the ridiculous price."""
+        assert self.profile is not None and self.player is not None
+        if C.SECRET_SKIN_KEY in self.player.owned_skins:
+            self.player.skin = C.SECRET_SKIN_KEY
+            self.profile.selected_skin = C.SECRET_SKIN_KEY
+            self._save_profile()
+            self.show_message("Skin Saved", 1.5)
+            return
+        cost = C.SECRET_SKIN_BUYOUT_ENERGY
+        if self.player.energy_current >= cost:
+            self.player.energy_current -= cost
+            self.player.owned_skins.append(C.SECRET_SKIN_KEY)
+            self._save_profile()
+            self.queue_message(
+                f"Secret Skin Bought: {C.SECRET_SKIN_NAME}", 2.4, C.STINKN_YELLOW)
+            self._check_milestones()
+        else:
+            need = cost - self.player.energy_current
+            self.show_message(f"Buyout: {cost} Energy (need {need} more)", 2.4)
 
     def _handle_attachment_select_key(self, key: int) -> None:
         """Attachments screen: arrows move, Space buys/equips, Backspace removes."""
@@ -938,29 +995,69 @@ class GameEngine:
             True, (180, 180, 180)), 60)
         unlocked = self.profile.get_unlocked_skins()
         cols = self.SKIN_COLS
-        n = len(C.SKINS)
+        # 12 main skins + 1 secret card (Stink'n Candle).
+        entries = [(k, n, c, False) for k, n, c in C.SKINS]
+        entries.append((C.SECRET_SKIN_KEY, C.SECRET_SKIN_NAME, 0, True))
+        n = len(entries)
         card_w, card_h = 150, 120
         gap = 16
-        rows = (n + cols - 1) // cols
         grid_w = cols * card_w + (cols - 1) * gap
         start_x = (sw - grid_w) // 2
         start_y = 90
-        for i, (key, name, cost) in enumerate(C.SKINS):
+        for i, (key, name, cost, is_secret) in enumerate(entries):
             r, c = divmod(i, cols)
             x = start_x + c * (card_w + gap)
             y = start_y + r * (card_h + gap)
             is_cursor = (i == self.skin_cursor)
             is_unlocked = key in unlocked
             is_equipped = (self.player.skin == key)
-            border = C.BITCOIN_ORANGE if is_cursor else (C.GOLD_YELLOW if is_equipped else (C.WHITE if is_unlocked else (90, 90, 90)))
-            pygame.draw.rect(self.screen, (30, 30, 38), (x, y, card_w, card_h))
-            pygame.draw.rect(self.screen, border, (x, y, card_w, card_h), 3 if is_cursor else 1)
             ccx = x + card_w // 2
-            if is_unlocked:
+
+            # Background: binary-rain for the secret card, plain dark otherwise.
+            if is_secret:
+                rain = sprites.binary_rain_layer(
+                    card_w - 4, card_h - 4, self.milestones_elapsed,
+                    unlocked=is_unlocked)
+                self.screen.blit(rain, (x + 2, y + 2))
+            else:
+                pygame.draw.rect(self.screen, (30, 30, 38), (x, y, card_w, card_h))
+
+            if is_secret:
+                border = (C.BITCOIN_ORANGE if is_cursor else
+                          (C.GOLD_YELLOW if is_equipped or not is_unlocked else C.WHITE))
+            else:
+                border = (C.BITCOIN_ORANGE if is_cursor else
+                          (C.GOLD_YELLOW if is_equipped else
+                           (C.WHITE if is_unlocked else (90, 90, 90))))
+            pygame.draw.rect(self.screen, border, (x, y, card_w, card_h),
+                             3 if is_cursor else 1)
+
+            if is_secret and not is_unlocked:
+                lock_icon = sprites.secret_locked_sprite(54)
+                self.screen.blit(lock_icon, lock_icon.get_rect(center=(ccx, y + 36)))
+                # Title band so text stays legible over the rain.
+                band = pygame.Surface((card_w - 6, 42), pygame.SRCALPHA)
+                band.fill((0, 0, 0, 215))
+                self.screen.blit(band, (x + 3, y + card_h - 48))
+                lk = self.font_small.render("LOCKED", True, C.GOLD_YELLOW)
+                self.screen.blit(lk, lk.get_rect(center=(ccx, y + card_h - 35)))
+                # Show the ridiculous-but-fair buyout price so the player
+                # always has *some* path to it without beating the secret level.
+                price_color = (C.GOLD_YELLOW
+                               if self.player.energy_current >= C.SECRET_SKIN_BUYOUT_ENERGY
+                               else (200, 160, 100))
+                pr = self.font_small.render(
+                    f"Buyout: {C.SECRET_SKIN_BUYOUT_ENERGY:,}", True, price_color)
+                self.screen.blit(pr, pr.get_rect(center=(ccx, y + card_h - 14)))
+            elif is_unlocked:
                 spr = pygame.transform.scale(sprites.skin_sprite(key), (56, 56))
                 self.screen.blit(spr, spr.get_rect(center=(ccx, y + 40)))
+                band = pygame.Surface((card_w - 6, 26), pygame.SRCALPHA)
+                band.fill((0, 0, 0, 210)) if is_secret else None
+                if is_secret:
+                    self.screen.blit(band, (x + 3, y + card_h - 32))
                 nm = self.font_small.render(name + (" *" if is_equipped else ""), True, C.WHITE)
-                self.screen.blit(nm, nm.get_rect(center=(ccx, y + 84)))
+                self.screen.blit(nm, nm.get_rect(center=(ccx, y + card_h - 19)))
             else:
                 ov = pygame.Surface((card_w - 4, card_h - 4), pygame.SRCALPHA)
                 ov.fill((0, 0, 0, 205))
@@ -972,7 +1069,7 @@ class GameEngine:
                 self.screen.blit(creq, creq.get_rect(center=(ccx, y + 64)))
 
         # Description of focused skin
-        fkey, fname, _ = C.SKINS[self.skin_cursor]
+        fkey, fname, _cost, _secret = entries[self.skin_cursor]
         desc = C.SKIN_DESC.get(fkey, "")
         self._center(self.font_med.render(fname, True, C.BITCOIN_ORANGE), sh - 70)
         self._wrap_text(desc, 60, sh - 48, sw - 120, (210, 210, 210), center_x=sw // 2)
@@ -1117,9 +1214,14 @@ class GameEngine:
             t = self.font_small.render(title, True, title_color)
             self.screen.blit(t, t.get_rect(center=(cx_card, y + card_h - band_h // 2 - 3)))
 
-        # Footer with totals.
+        # Footer with totals + the Jekyll buyout hint.
+        secret_done = self.profile.settings.get("secret_completed", False)
+        if secret_done:
+            buyout_hint = ""
+        else:
+            buyout_hint = f"   [B] Buy Jekyll Survivor: {C.SECRET_BUYOUT_ENERGY:,} Energy"
         foot = (f"Met: {len(met)}/{len(C.MILESTONES)}    "
-                f"Lifetime Energy: {self.player.energy_lifetime}    [Esc] back")
+                f"Lifetime Energy: {self.player.energy_lifetime}{buyout_hint}    [Esc] back")
         self._center(self.font_small.render(foot, True, (200, 200, 200)), sh - 22)
 
     def _draw_info(self) -> None:

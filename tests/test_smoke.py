@@ -17,7 +17,7 @@ from cantillon_crush.player import Player
 
 
 def test_version() -> None:
-    assert __version__ == "0.7.0"
+    assert __version__ == "0.8.0"
 
 
 def test_tier_config_completeness() -> None:
@@ -377,6 +377,12 @@ def test_jekyll_survivor_only_after_secret_completed() -> None:
     assert "jekyll_survivor" not in met_milestones(base)
     won = MilestoneState(**{**base.__dict__, "secret_completed": True})
     assert "jekyll_survivor" in met_milestones(won)
+
+
+def test_secret_buyout_is_ridiculous_but_finite() -> None:
+    """Secret items have a steep but reachable buyout (25M Energy)."""
+    assert C.SECRET_BUYOUT_ENERGY == 25_000_000
+    assert C.SECRET_SKIN_BUYOUT_ENERGY == C.SECRET_BUYOUT_ENERGY
 
 
 def test_capstone_requires_all_others() -> None:

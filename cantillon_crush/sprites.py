@@ -622,6 +622,43 @@ def skin_sprite(key: str, size: int | None = None) -> pygame.Surface:
         pygame.draw.line(surf, (150, 120, 180), (cx + f(0.18), cy + f(0.10)), (cx + f(0.34), cy + f(0.30)), 3)  # tube
         for ex in (cx - f(0.09), cx + f(0.09)):
             pygame.draw.circle(surf, (110, 80, 160), (ex, cy), f(0.04))
+    elif key == "stinkn_candle":
+        # Secret 13th skin from the Stink'n artwork: tall green wax candle
+        # with a melt-drip down the left side, topped by an oversized curling
+        # yellow flame arcing back to the left (the brand silhouette).
+        wax = (180, 220, 80)
+        wax_dk = (130, 170, 50)
+        flame_orange = (240, 170, 40)
+        flame_yellow = C.STINKN_YELLOW
+        ink = C.STINKN_INK
+        # Candle body — vertical, lower-center.
+        pygame.draw.rect(surf, wax,
+                         (cx - f(0.10), cy + f(0.02), f(0.20), f(0.40)))
+        # Melt drip on the left
+        pygame.draw.polygon(surf, wax, [
+            (cx - f(0.10), cy + f(0.08)), (cx - f(0.18), cy + f(0.28)),
+            (cx - f(0.14), cy + f(0.44)), (cx - f(0.10), cy + f(0.30))])
+        # Right-side wax shading
+        pygame.draw.rect(surf, wax_dk,
+                         (cx + f(0.04), cy + f(0.02), f(0.06), f(0.40)))
+        # Candle outline
+        pygame.draw.rect(surf, ink,
+                         (cx - f(0.10), cy + f(0.02), f(0.20), f(0.40)), 1)
+        # Wick poking out the top
+        pygame.draw.line(surf, ink, (cx, cy + f(0.02)), (cx, cy - f(0.05)), 1)
+        # Big curling yellow flame, biased left and back.
+        pygame.draw.ellipse(surf, flame_yellow,
+                            (cx - f(0.32), cy - f(0.40), f(0.44), f(0.34)))
+        pygame.draw.polygon(surf, flame_yellow, [
+            (cx - f(0.30), cy - f(0.18)),
+            (cx - f(0.46), cy - f(0.06)),
+            (cx - f(0.36), cy - f(0.30))])
+        # Inner orange hot core
+        pygame.draw.ellipse(surf, flame_orange,
+                            (cx - f(0.20), cy - f(0.30), f(0.26), f(0.24)))
+        # Thick ink outline on the flame (per the artwork style)
+        pygame.draw.ellipse(surf, ink,
+                            (cx - f(0.32), cy - f(0.40), f(0.44), f(0.34)), 2)
     else:
         pygame.draw.circle(surf, (150, 150, 150), (cx, cy), f(0.3), 2)
 
@@ -819,35 +856,72 @@ def candle_sprite(strain_key: str, size: int = 64) -> pygame.Surface:
     def f(v: float) -> int:
         return int(v * s)
 
-    # Flame glow + teardrop flame above the wick.
-    fl_cx, fl_cy = cx, f(0.16)
-    glow = _new_surface(s, s)
-    pygame.draw.circle(glow, (*C.STINKN_YELLOW, 70), (fl_cx, fl_cy), f(0.12))
-    surf.blit(glow, (0, 0))
+    # Real Stink'n product: a short black cylindrical aluminum tin with a
+    # yellow flame logo at the top and the strain name in yellow on a band
+    # across the middle. Strain identity is carried by the small accent ring
+    # at the rim + the motif tucked next to the name.
+    tin_black = (22, 18, 22)
+    tin_dark = (10, 8, 10)
+    tin_hi = (60, 56, 60)
+    yellow = C.STINKN_YELLOW
+
+    # Tin body — slightly rounded rectangle. The tin is wider than tall to
+    # match the squat candle proportions.
+    tin_x = cx - f(0.36)
+    tin_y = f(0.20)
+    tin_w = f(0.72)
+    tin_h = f(0.66)
+    pygame.draw.rect(surf, tin_black, (tin_x, tin_y, tin_w, tin_h),
+                     border_radius=f(0.06))
+    # Top rim — slightly lighter ellipse to imply the open top.
+    pygame.draw.ellipse(surf, tin_dark,
+                        (tin_x, tin_y - f(0.04), tin_w, f(0.10)))
+    pygame.draw.ellipse(surf, tin_hi,
+                        (tin_x + f(0.03), tin_y - f(0.02), tin_w - f(0.06), f(0.06)))
+    # Bottom rim — slim base.
+    pygame.draw.rect(surf, tin_dark,
+                     (tin_x, tin_y + tin_h - f(0.04), tin_w, f(0.06)),
+                     border_radius=f(0.03))
+    # Strain accent: a thin colored stripe just below the top rim — this is
+    # what carries the per-strain identity since the tin itself is black.
+    pygame.draw.rect(surf, wax,
+                     (tin_x + f(0.04), tin_y + f(0.06),
+                      tin_w - f(0.08), f(0.04)))
+
+    # Stink'n flame logo at the top: small yellow teardrop.
+    fl_cx, fl_cy = cx, tin_y + f(0.20)
     pygame.draw.polygon(surf, (250, 160, 40), [
-        (fl_cx, fl_cy - f(0.12)), (fl_cx - f(0.05), fl_cy + f(0.04)), (fl_cx + f(0.05), fl_cy + f(0.04))])
-    pygame.draw.polygon(surf, C.STINKN_YELLOW, [
-        (fl_cx, fl_cy - f(0.08)), (fl_cx - f(0.03), fl_cy + f(0.03)), (fl_cx + f(0.03), fl_cy + f(0.03))])
-    # Wick
-    pygame.draw.line(surf, ink, (cx, f(0.20)), (cx, f(0.28)), 2)
+        (fl_cx, fl_cy - f(0.07)),
+        (fl_cx - f(0.045), fl_cy + f(0.02)),
+        (fl_cx + f(0.045), fl_cy + f(0.02))])
+    pygame.draw.polygon(surf, yellow, [
+        (fl_cx, fl_cy - f(0.045)),
+        (fl_cx - f(0.025), fl_cy + f(0.015)),
+        (fl_cx + f(0.025), fl_cy + f(0.015))])
 
-    # Glass jar.
-    jar = pygame.Rect(cx - f(0.30), f(0.26), f(0.60), f(0.66))
-    glass = tuple(min(255, c + 60) for c in wax)
-    pygame.draw.rect(surf, glass, jar, border_radius=f(0.10))
-    # Wax fill (most of the jar) with a melt-pool top.
-    wax_top = f(0.34)
-    pygame.draw.rect(surf, wax, (cx - f(0.25), wax_top, f(0.50), f(0.54)), border_radius=f(0.06))
-    pygame.draw.ellipse(surf, tuple(min(255, c + 30) for c in wax), (cx - f(0.25), wax_top - f(0.03), f(0.50), f(0.08)))
+    # Strain-name band: yellow text across the middle of the tin. We render
+    # a single bold initial since the tin is small; full name is rendered by
+    # the card caller below the sprite. Motif sits beside the initial.
+    initial = name[0].upper() if name else "?"
+    try:
+        nfont = pygame.font.SysFont("Arial Black,Impact,Arial", max(10, int(s * 0.20)), bold=True)
+    except Exception:
+        nfont = pygame.font.SysFont(None, max(10, int(s * 0.22)), bold=True)
+    tx = nfont.render(initial, True, yellow)
+    band_y = tin_y + f(0.40)
+    surf.blit(tx, tx.get_rect(center=(cx - f(0.08), band_y)))
+    # Small motif beside the initial, accent-colored, to disambiguate strains
+    # with the same starting letter.
+    _draw_strain_motif(surf, motif, cx + f(0.14), band_y, f(0.07), accent, ink)
 
-    # Label band with the strain motif.
-    label = pygame.Rect(cx - f(0.27), f(0.50), f(0.54), f(0.30))
-    pygame.draw.rect(surf, (250, 248, 244), label, border_radius=f(0.04))
-    pygame.draw.rect(surf, ink, label, max(1, f(0.012)), border_radius=f(0.04))
-    _draw_strain_motif(surf, motif, cx, f(0.62), f(0.08), accent, ink)
-
-    # Jar outline on top.
-    pygame.draw.rect(surf, ink, jar, max(1, f(0.018)), border_radius=f(0.10))
+    # Subtle side highlights on the cylindrical tin to imply curvature.
+    pygame.draw.line(surf, tin_hi,
+                     (tin_x + f(0.04), tin_y + f(0.16)),
+                     (tin_x + f(0.04), tin_y + tin_h - f(0.08)), 1)
+    # Bottom shadow under the tin
+    pygame.draw.ellipse(surf, (0, 0, 0, 90),
+                        (tin_x + f(0.04), tin_y + tin_h + f(0.02),
+                         tin_w - f(0.08), f(0.05)))
 
     _SPRITE_CACHE[cache_key] = surf
     return surf
@@ -952,18 +1026,62 @@ def attachment_spark_sprite(attachment_key: str, size: int = 18,
             # Center node + outline
             pygame.draw.circle(surf, ink, (cx, cy + f(0.10)), max(1, f(0.04)))
         elif attachment_key == "halo_sword":
-            # Cyan plasma blade — narrow rectangle with hot core + hilt.
-            blade = (140, 230, 255)
-            core = (240, 250, 255)
-            hilt = (180, 180, 200)
-            pygame.draw.rect(surf, blade, (cx - f(0.06), f(0.10), f(0.12), f(0.62)))
-            pygame.draw.rect(surf, core, (cx - f(0.02), f(0.10), f(0.04), f(0.62)))
-            # Crossguard
-            pygame.draw.rect(surf, hilt, (cx - f(0.18), f(0.72), f(0.36), f(0.06)))
-            # Grip
-            pygame.draw.rect(surf, (60, 60, 70), (cx - f(0.05), f(0.78), f(0.10), f(0.16)))
-            # Faint glow line
-            pygame.draw.rect(surf, (200, 240, 255), (cx - f(0.10), f(0.16), f(0.04), f(0.54)))
+            # Halo Covenant energy sword: bronze hilt at the TOP with two
+            # parallel curved blades arcing downward to sharp tips. Cyan-white
+            # core with blue outer glow.
+            blade_core = (245, 252, 255)
+            blade_mid = (140, 220, 255)
+            blade_dk = (40, 130, 220)
+            glow_blue = (80, 180, 255)
+            bronze = (180, 110, 70)
+            bronze_dk = (110, 60, 30)
+
+            # Soft outer glow halo behind the whole silhouette.
+            glow = _new_surface(s, s)
+            for alpha, rad_frac in ((40, 0.48), (60, 0.38), (90, 0.28)):
+                pygame.draw.ellipse(glow, (*glow_blue, alpha),
+                                    (cx - f(rad_frac), f(0.18),
+                                     f(rad_frac * 2), f(0.74)))
+            surf.blit(glow, (0, 0))
+
+            # Bronze hilt at the top — curved mandible shape.
+            pygame.draw.ellipse(surf, bronze,
+                                (cx - f(0.30), f(0.10), f(0.60), f(0.20)))
+            pygame.draw.ellipse(surf, bronze_dk,
+                                (cx - f(0.30), f(0.10), f(0.60), f(0.20)), 1)
+            # Central V-notch of the hilt pointing down between the blades.
+            pygame.draw.polygon(surf, bronze_dk, [
+                (cx - f(0.05), f(0.20)), (cx + f(0.05), f(0.20)),
+                (cx, f(0.32))])
+
+            # Two parallel curved blades. Each blade is a tapered polygon that
+            # curves slightly outward at the top (near the hilt) and tapers
+            # sharply at the bottom tip.
+            # Left blade
+            left_blade = [
+                (cx - f(0.06), f(0.22)),   # inner top
+                (cx - f(0.22), f(0.26)),   # outer top (slight outward arc)
+                (cx - f(0.14), f(0.55)),   # outer mid
+                (cx - f(0.10), f(0.92)),   # outer tip
+                (cx - f(0.04), f(0.92)),   # inner tip
+                (cx - f(0.03), f(0.40)),   # inner mid
+            ]
+            right_blade = [
+                (cx + f(0.06), f(0.22)),
+                (cx + f(0.22), f(0.26)),
+                (cx + f(0.14), f(0.55)),
+                (cx + f(0.10), f(0.92)),
+                (cx + f(0.04), f(0.92)),
+                (cx + f(0.03), f(0.40)),
+            ]
+            for blade in (left_blade, right_blade):
+                pygame.draw.polygon(surf, blade_mid, blade)
+                pygame.draw.polygon(surf, blade_dk, blade, 1)
+            # Hot white core line down the inside of each blade.
+            pygame.draw.line(surf, blade_core,
+                             (cx - f(0.05), f(0.30)), (cx - f(0.07), f(0.90)), 1)
+            pygame.draw.line(surf, blade_core,
+                             (cx + f(0.05), f(0.30)), (cx + f(0.07), f(0.90)), 1)
         elif attachment_key == "pirate_sword":
             # Curved cutlass blade with flame licks along the back.
             blade = (220, 220, 230)
