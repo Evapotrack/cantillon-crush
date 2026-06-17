@@ -229,7 +229,8 @@ class GameEngine:
                 b.level_difficulty_multiplier = 1.0 + 0.05 * (C.FINAL_LEVEL - 1)
                 bankers.append(b)
             spawn_interval = 0.45
-            enemies_to_spawn = int(20 + C.FINAL_LEVEL * 2)
+            # Secret level is the longest fight in the game.
+            enemies_to_spawn = int(50 + C.FINAL_LEVEL * 4)
             self.current_level = Level(
                 level_number=level_number, banker=bankers[0],
                 extra_bankers=bankers[1:],
@@ -249,7 +250,8 @@ class GameEngine:
             banker = Banker(archetype=archetype, x=C.BASE_WIDTH / 2)
             banker.level_difficulty_multiplier = 1.0 + 0.05 * (level_number - 1)
             spawn_interval = max(0.4, ENEMY_SPAWN_INTERVAL_BASE - (level_number - 1) * 0.05)
-            enemies_to_spawn = int(15 + level_number * 2)
+            # Longer levels: was 15 + 2L (~30s at L1), now 25 + 4L (~45-60s).
+            enemies_to_spawn = int(25 + level_number * 4)
             self.current_level = Level(
                 level_number=level_number, banker=banker,
                 theme_name=theme_name, theme_key=theme_key,
@@ -333,7 +335,7 @@ class GameEngine:
             if key == pygame.K_1:
                 assert self.profile is not None and self.player is not None
                 self.level_cursor = min(
-                    C.highest_unlocked_level(self.player.permanent_tier),
+                    C.highest_unlocked_level(self.profile.highest_level_completed),
                     max(1, self.profile.highest_level_completed + 1))
                 self._to(GameState.LEVEL_SELECT)
             elif key == pygame.K_2:
@@ -358,7 +360,7 @@ class GameEngine:
 
         if s == GameState.LEVEL_SELECT:
             assert self.profile is not None and self.player is not None
-            max_level = C.highest_unlocked_level(self.player.permanent_tier)
+            max_level = C.highest_unlocked_level(self.profile.highest_level_completed)
             from cantillon_crush.milestones import triple_crown_met as _tc
             # Secret level appears once it's been unlocked (Triple Crown) OR
             # purchased (Jekyll Survivor buyout flips secret_completed).
@@ -421,7 +423,7 @@ class GameEngine:
             if key == KEY_FIRE:
                 assert self.profile is not None and self.player is not None
                 nxt_level = self.profile.highest_level_completed + 1
-                if nxt_level <= C.highest_unlocked_level(self.player.permanent_tier):
+                if nxt_level <= C.highest_unlocked_level(self.profile.highest_level_completed):
                     self.start_level(nxt_level)
                 else:
                     # Out of unlocked levels — back to menu so player can spend Energy.
@@ -647,9 +649,9 @@ class GameEngine:
             return
         self.player.unlock_next_tier()
         self._save_profile()
-        self.queue_message(f"Currency Unlocked: {C.CURRENCY_NAME[nxt]}", 2.0, C.GOLD_YELLOW)
-        lo, hi = C.LEVEL_TIER_BLOCKS[nxt]
-        self.queue_message(f"Levels {lo}-{hi} unlocked", 1.8, C.BITCOIN_ORANGE)
+        self.queue_message(
+            f"Currency Unlocked: {C.CURRENCY_NAME[nxt]} (+damage)",
+            2.0, C.GOLD_YELLOW)
         self._check_milestones()
 
     # ─── continuous input ────────────────────────────────────────────────
@@ -1286,7 +1288,7 @@ class GameEngine:
         sw, sh = self.screen.get_size()
         self._center(self.font_big.render("Select Level", True, C.BITCOIN_ORANGE), sh // 8)
         assert self.profile is not None and self.player is not None
-        max_level = C.highest_unlocked_level(self.player.permanent_tier)
+        max_level = C.highest_unlocked_level(self.profile.highest_level_completed)
         self._center(self.font_small.render(
             "Most recently unlocked at top.  [Up/Down] move  [Space] play  [Esc] back",
             True, (180, 180, 180)), sh // 8 + 44)

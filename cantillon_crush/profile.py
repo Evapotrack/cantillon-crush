@@ -236,8 +236,8 @@ class Profile:
         return list(self.owned_skins)
 
     def get_unlocked_levels(self) -> list[int]:
-        """Level numbers playable given the highest unlocked tier."""
-        return C.unlocked_levels(self._permanent_tier_enum())
+        """Level numbers playable: sequential, gated by highest_level_completed."""
+        return C.unlocked_levels(self.highest_level_completed)
 
     def select_skin(self, skin_key: str) -> None:
         """Equip a skin ('' = default tier sprite). Raises if not owned."""

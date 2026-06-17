@@ -112,12 +112,13 @@ def next_tier(tier: "Tier") -> "Tier | None":
 #   - Current Energy   : a spendable wallet (spent on ammo tiers + skins)
 #   - Lifetime Energy  : only ever increases (drives "Earned X" milestones)
 #
-# Spending Current Energy unlocks the next ammo/currency tier in sequence, and
-# unlocking a tier ALSO unlocks that tier's block of levels at the same time.
+# Spending Current Energy unlocks the next ammo/currency tier in sequence.
+# Tier purchase grants a damage boost only; levels unlock SEQUENTIALLY by
+# completion (beat L1 -> L2 appears), independent of tier ladder.
 
 # Energy per kill scales geometrically with level: round(BASE * GROWTH^(L-1)).
 # Higher-level enemies are worth meaningfully more so late-game runs grind faster.
-ENERGY_PER_KILL_BASE = 1
+ENERGY_PER_KILL_BASE = 5
 ENERGY_PER_KILL_GROWTH = 1.25
 
 
@@ -129,16 +130,18 @@ def energy_per_kill(level_number: int) -> int:
     return max(1, round(val))
 
 # Energy cost to unlock each successive tier (Seashells is the free starting tier).
+# Rebalanced 2026-06-17 from grindy 10k/50k/250k/1M to reachable 300/1500/7500/35000
+# so a casual playthrough can hit max tier in ~50-100 levels rather than ~5000.
 TIER_ENERGY_COST = {
     Tier.SEASHELLS: 0,
-    Tier.SILVER: 10_000,
-    Tier.GOLD: 50_000,
-    Tier.BITCOIN: 250_000,
-    Tier.SATOSHI_LASER: 1_000_000,
+    Tier.SILVER: 300,
+    Tier.GOLD: 1_500,
+    Tier.BITCOIN: 7_500,
+    Tier.SATOSHI_LASER: 35_000,
 }
 
-# Which block of levels each tier unlocks (inclusive level-number ranges).
-# Unlocking a tier opens its whole block at once.
+# Which block of levels each tier USED to unlock (kept for reference only —
+# level unlocking is now strictly sequential by completion, not tier-gated).
 LEVEL_TIER_BLOCKS = {
     Tier.SEASHELLS: (1, 3),
     Tier.SILVER: (4, 7),
@@ -170,14 +173,19 @@ def tier_for_level(level_number: int) -> "Tier":
     return Tier.SATOSHI_LASER
 
 
-def highest_unlocked_level(permanent_tier: "Tier") -> int:
-    """Highest level number available given the highest unlocked tier."""
-    return LEVEL_TIER_BLOCKS[permanent_tier][1]
+def highest_unlocked_level(highest_completed: int) -> int:
+    """Highest level number available given how many levels have been completed.
+
+    Sequential model (changed 2026-06-17): you start with L1 only; clearing L1
+    reveals L2; clearing L2 reveals L3; and so on. Tier purchases are now
+    independent of level unlocking (they grant damage only).
+    """
+    return min(FINAL_LEVEL, max(1, highest_completed + 1))
 
 
-def unlocked_levels(permanent_tier: "Tier") -> list[int]:
-    """All level numbers available given the highest unlocked tier."""
-    return list(range(1, highest_unlocked_level(permanent_tier) + 1))
+def unlocked_levels(highest_completed: int) -> list[int]:
+    """All level numbers available given how many levels have been completed."""
+    return list(range(1, highest_unlocked_level(highest_completed) + 1))
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Skins (cosmetic) — unlocked with lifetime "Energy points" (total coins earned)
@@ -219,7 +227,10 @@ SECRET_SKIN_DESC = "The reward for surviving Jekyll Island. Auto-unlocked."
 # floor for the legit unlock path. Anyone willing to pay this much has played
 # enough that handing over the cosmetic is fine. Tunable. Applied to every
 # secret item that isn't otherwise unreachable.
-SECRET_BUYOUT_ENERGY = 25_000_000
+# Rebalanced 2026-06-17 from 25M to 150k — still well above the cost of climbing
+# the legit tier ladder (~50k for Laser) so paying the buyout signals real
+# commitment, but no longer absurd relative to the rest of the new economy.
+SECRET_BUYOUT_ENERGY = 150_000
 SECRET_SKIN_BUYOUT_ENERGY = SECRET_BUYOUT_ENERGY
 ALL_SKIN_KEYS = SKIN_KEYS + [SECRET_SKIN_KEY]
 ALL_SKIN_NAME = {**SKIN_NAME, SECRET_SKIN_KEY: SECRET_SKIN_NAME}
@@ -322,18 +333,20 @@ MILESTONE_KEYS = [k for k, *_ in MILESTONES]
 #
 # (key, display_name, energy_cost, damage_mult, spark_emit_per_sec,
 #  spark_lifetime_sec, spark_speed, spark_color, description)
+# Attachment costs rebalanced 2026-06-17: ~1/20th of original prices so they
+# sit just above the tier ladder, reachable in 15-25 typical runs each.
 ATTACHMENTS = [
     ("cannabis_leaves",
      "Cannabis Leaves",
-     30_000, 0.50, 18.0, 0.55, 220, (110, 200, 90),
+     1_500, 0.50, 18.0, 0.55, 220, (110, 200, 90),
      "Radiate small cannabis-leaf sparks. Half-damage attachment, entry tier."),
     ("halo_sword",
      "Halo Energy Sword",
-     150_000, 0.75, 14.0, 0.65, 260, (130, 220, 255),
+     7_500, 0.75, 14.0, 0.65, 260, (130, 220, 255),
      "Radiate cyan energy-sword shards. Three-quarter-damage mid tier."),
     ("pirate_sword",
      "Pirate Sword",
-     500_000, 1.00, 10.0, 0.75, 300, (255, 170, 60),
+     25_000, 1.00, 10.0, 0.75, 300, (255, 170, 60),
      "Radiate flaming cutlass sparks. Match your ammo's damage — top tier."),
 ]
 ATTACHMENT_KEYS = [k for k, *_ in ATTACHMENTS]

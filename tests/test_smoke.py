@@ -17,7 +17,7 @@ from cantillon_crush.player import Player
 
 
 def test_version() -> None:
-    assert __version__ == "0.11.0"
+    assert __version__ == "0.12.0"
 
 
 def test_tier_config_completeness() -> None:
@@ -27,11 +27,12 @@ def test_tier_config_completeness() -> None:
 
 def test_tier_energy_costs_grindy() -> None:
     """Tier unlocks now cost Energy, not the previous currency."""
+    # Rebalanced 2026-06-17 — reachable in 50-100 levels, not 5000.
     assert C.TIER_ENERGY_COST[C.Tier.SEASHELLS] == 0
-    assert C.TIER_ENERGY_COST[C.Tier.SILVER] == 10_000
-    assert C.TIER_ENERGY_COST[C.Tier.GOLD] == 50_000
-    assert C.TIER_ENERGY_COST[C.Tier.BITCOIN] == 250_000
-    assert C.TIER_ENERGY_COST[C.Tier.SATOSHI_LASER] == 1_000_000
+    assert C.TIER_ENERGY_COST[C.Tier.SILVER] == 300
+    assert C.TIER_ENERGY_COST[C.Tier.GOLD] == 1_500
+    assert C.TIER_ENERGY_COST[C.Tier.BITCOIN] == 7_500
+    assert C.TIER_ENERGY_COST[C.Tier.SATOSHI_LASER] == 35_000
 
 
 def test_level_blocks_cover_all_levels() -> None:
@@ -43,9 +44,9 @@ def test_level_blocks_cover_all_levels() -> None:
 
 
 def test_energy_per_kill_scales_geometrically() -> None:
-    """Higher levels pay more Energy per kill (geometric ×1.25)."""
-    assert C.energy_per_kill(1) == 1
-    assert C.energy_per_kill(5) >= 2
+    """Higher levels pay more Energy per kill (geometric ×1.25 on a base of 5)."""
+    assert C.energy_per_kill(1) == 5    # base = 5 (rebalanced 2026-06-17)
+    assert C.energy_per_kill(5) >= 10
     assert C.energy_per_kill(17) > C.energy_per_kill(10) > C.energy_per_kill(5)
 
 
@@ -111,8 +112,9 @@ def test_completion_bonus_counts() -> None:
     assert p.energy_lifetime == 45
 
 
-def test_unlocking_a_tier_spends_wallet_and_opens_levels() -> None:
-    """Unlocking is an explicit spend; it also unlocks the tier's level block."""
+def test_unlocking_a_tier_spends_wallet_grants_damage_only() -> None:
+    """Tier unlock = explicit Energy spend that grants damage; levels are now
+    unlocked sequentially by completion, NOT by tier purchase."""
     p = Player()
     p.add_run_energy(C.TIER_ENERGY_COST[C.Tier.SILVER])
     p.bank_run()
@@ -121,9 +123,20 @@ def test_unlocking_a_tier_spends_wallet_and_opens_levels() -> None:
     assert unlocked == C.Tier.SILVER
     assert p.permanent_tier == C.Tier.SILVER
     assert p.energy_current == 0
-    # Levels in Silver's block are now available.
-    lo, hi = C.LEVEL_TIER_BLOCKS[C.Tier.SILVER]
-    assert C.highest_unlocked_level(C.Tier.SILVER) == hi
+
+
+def test_levels_unlock_sequentially_by_completion() -> None:
+    """Sequential model: only completed-levels + 1 are playable, regardless of tier."""
+    # Fresh profile: only L1 unlocked.
+    assert C.highest_unlocked_level(0) == 1
+    assert C.unlocked_levels(0) == [1]
+    # After beating L1: L1 + L2 available.
+    assert C.highest_unlocked_level(1) == 2
+    assert C.unlocked_levels(1) == [1, 2]
+    # After beating L10: L1..L11 available.
+    assert C.highest_unlocked_level(10) == 11
+    # Capped at FINAL_LEVEL.
+    assert C.highest_unlocked_level(C.FINAL_LEVEL + 5) == C.FINAL_LEVEL
 
 
 def test_cannot_unlock_without_enough_energy() -> None:
@@ -430,7 +443,9 @@ def test_audio_module_no_crash_when_mixer_unavailable() -> None:
 
 def test_secret_buyout_is_ridiculous_but_finite() -> None:
     """Secret items have a steep but reachable buyout (25M Energy)."""
-    assert C.SECRET_BUYOUT_ENERGY == 25_000_000
+    # Rebalanced 2026-06-17: 25M was absurd in the old grindy economy; 150k
+    # is steep but reachable.
+    assert C.SECRET_BUYOUT_ENERGY == 150_000
     assert C.SECRET_SKIN_BUYOUT_ENERGY == C.SECRET_BUYOUT_ENERGY
 
 
