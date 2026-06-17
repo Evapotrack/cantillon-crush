@@ -2190,7 +2190,16 @@ class GameEngine:
             emblem = sprites.level_emblem(tkey, 36)
             self.screen.blit(emblem, emblem.get_rect(
                 center=(sw // 2 - row_w // 2 + 28, y)))
+            # Scale-to-fit so labels like "Lv 1  Barter & Cattle  (newest)"
+            # don't overflow the right side of the 600px cursor box
+            # (v0.13.66). Available width = row_w - emblem offset - padding.
             surf = self.font_med.render(label, True, color)
+            avail_w = row_w - 64 - 14
+            if surf.get_width() > avail_w:
+                scale = avail_w / surf.get_width()
+                surf = pygame.transform.scale(
+                    surf, (int(surf.get_width() * scale),
+                            int(surf.get_height() * scale)))
             self.screen.blit(surf, surf.get_rect(
                 midleft=(sw // 2 - row_w // 2 + 64, y)))
             # Row spacing 48 -> 54 so the 44px-tall orange cursor box has
