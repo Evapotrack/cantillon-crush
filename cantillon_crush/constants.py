@@ -401,10 +401,11 @@ PLAYER_START_LIVES = 3
 PLAYER_INVULN_AFTER_HIT = 1.5    # seconds of invincibility after hit
 
 # Global difficulty multiplier applied across the board (banker speed +
-# fire rate, enemy spawn rate). Tuned 2026-06-17 v0.13.5 (+5% per user
-# feedback that gameplay felt slightly too easy). Knob it down for easier,
-# up for harder; affects every level proportionally.
-GLOBAL_DIFFICULTY_MULT = 1.05
+# fire rate, enemy spawn rate). Tuned 2026-06-17:
+#   v0.13.5: +5% per user feedback that gameplay felt slightly too easy.
+#   v0.13.7: +5% more (cumulative 1.10) per same feedback.
+# Knob it down for easier, up for harder; affects every level proportionally.
+GLOBAL_DIFFICULTY_MULT = 1.10
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Enemies (3 types per design spec)
@@ -607,13 +608,35 @@ def level_theme(level_number: int) -> tuple[str, str]:
 DEFAULT_ENEMY_POOL = (
     EnemyType.DOLLAR_BILL, EnemyType.DOLLAR_BILL, EnemyType.HYPERINFLATION_NOTE,
 )
+# Themed enemy pools per level key. Every pool keeps a thematic primary
+# (3x weight for the main type) but mixes in supporting enemies so the
+# screen always has visual variety — including red Hyperinflation Notes
+# in late levels where the user noticed monoculture (v0.13.7 tuning).
 ENEMY_POOL_BY_KEY = {
-    "crash": (EnemyType.DOLLAR_BILL,),
-    "bitcoin": (EnemyType.STABLECOIN,),
-    "chartup": (EnemyType.STABLECOIN,),
-    "hyperinflation": (EnemyType.HYPERINFLATION_NOTE, EnemyType.DOLLAR_BILL),
-    "eye": (EnemyType.CBDC_DRONE,),
-    "singularity": (EnemyType.CBDC_DRONE,),
+    # 2008 Crisis: dollars are collapsing; rare red notes hint at the QE
+    # that follows.
+    "crash": (EnemyType.DOLLAR_BILL, EnemyType.DOLLAR_BILL,
+              EnemyType.DOLLAR_BILL, EnemyType.HYPERINFLATION_NOTE),
+    # Bitcoin Genesis / ETF Era: stablecoins dominate, with the
+    # underlying dollar still spawning + a rare hyperinflation note.
+    "bitcoin": (EnemyType.STABLECOIN, EnemyType.STABLECOIN,
+                EnemyType.STABLECOIN, EnemyType.DOLLAR_BILL,
+                EnemyType.HYPERINFLATION_NOTE),
+    "chartup": (EnemyType.STABLECOIN, EnemyType.STABLECOIN,
+                EnemyType.STABLECOIN, EnemyType.DOLLAR_BILL,
+                EnemyType.HYPERINFLATION_NOTE),
+    # Fiat Endgame: red notes dominate with green dollars filling in.
+    "hyperinflation": (EnemyType.HYPERINFLATION_NOTE,
+                       EnemyType.HYPERINFLATION_NOTE,
+                       EnemyType.HYPERINFLATION_NOTE,
+                       EnemyType.DOLLAR_BILL),
+    # CBDC Era / Singularity: drones primary, dollars + red notes mix in.
+    "eye": (EnemyType.CBDC_DRONE, EnemyType.CBDC_DRONE,
+            EnemyType.CBDC_DRONE, EnemyType.STABLECOIN,
+            EnemyType.HYPERINFLATION_NOTE),
+    "singularity": (EnemyType.CBDC_DRONE, EnemyType.CBDC_DRONE,
+                    EnemyType.CBDC_DRONE, EnemyType.STABLECOIN,
+                    EnemyType.HYPERINFLATION_NOTE),
 }
 
 # Levels whose banker becomes the sleek modern (CBDC/stablecoin) issuer.
