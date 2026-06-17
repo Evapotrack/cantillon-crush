@@ -1,0 +1,134 @@
+"""Audio playback — menu theme music + (future) gameplay tracks.
+
+Menu music loops continuously across every non-gameplay screen (title,
+profile select, login, main menu, character/skin/attachment/milestones/
+level select, info). It stops when LEVEL_PLAYING starts and resumes when
+the player returns to any menu screen.
+
+Implementation notes:
+- pygame.mixer.music is the right API for streamed background tracks: it
+  streams from disk instead of fully decoding, supports loop = -1 for
+  infinite repeat, and there's only one music slot (so playing a new track
+  cleanly replaces the current one).
+- Assets are loaded lazily and resolved relative to the package directory,
+  so this works for both `python -m cantillon_crush` and a frozen .app
+  (where `__file__` lives inside the bundle and assets/ is shipped via
+  PyInstaller --add-data).
+- Mixer init is wrapped in try/except so a machine without working audio
+  (CI sandbox, headless test runner) doesn't crash the game; calls become
+  silent no-ops.
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import pygame
+
+# Track whether the mixer is actually available. Set on first init attempt.
+_MIXER_OK: bool | None = None
+# What track key is currently playing, or None if nothing is.
+_CURRENT_TRACK: str | None = None
+# Loaded but stopped — used so resuming the menu theme after gameplay doesn't
+# re-stream the file from disk every time.
+_LOADED_TRACK: str | None = None
+# Volume per track (0.0 to 1.0).
+MENU_VOLUME = 0.55
+
+
+def _assets_dir() -> Path:
+    """Locate the bundled assets dir.
+
+    Works for both source runs (`assets/` next to the package) and a frozen
+    PyInstaller .app (where `--add-data assets:assets` places it next to the
+    package inside Contents/Frameworks/).
+    """
+    pkg_dir = Path(__file__).resolve().parent
+    candidates = [
+        pkg_dir.parent / "assets",                  # source layout
+        pkg_dir / "assets",                          # alternate
+        Path(getattr(sys, "_MEIPASS", "")) / "assets",  # PyInstaller _MEIPASS
+    ]
+    for c in candidates:
+        if c and c.is_dir():
+            return c
+    return pkg_dir.parent / "assets"   # best-effort fallback
+
+
+def _track_path(key: str) -> Path | None:
+    """Resolve a track key (e.g. 'menu_theme') to a real file path."""
+    base = _assets_dir() / "audio"
+    for ext in (".mp3", ".ogg", ".wav"):
+        p = base / f"{key}{ext}"
+        if p.is_file():
+            return p
+    return None
+
+
+def init() -> bool:
+    """Initialize the pygame mixer. Idempotent. Returns True if audio is ready."""
+    global _MIXER_OK
+    if _MIXER_OK is not None:
+        return _MIXER_OK
+    try:
+        # 44.1 kHz / 16-bit / stereo — matches the menu theme MP3.
+        pygame.mixer.pre_init(frequency=44100, size=-16, channels=2, buffer=1024)
+        pygame.mixer.init()
+        _MIXER_OK = True
+    except (pygame.error, RuntimeError):
+        _MIXER_OK = False
+    return _MIXER_OK
+
+
+def play_menu_music() -> None:
+    """Start (or resume) the looping menu theme. No-op if already playing."""
+    global _CURRENT_TRACK, _LOADED_TRACK
+    if not init():
+        return
+    if _CURRENT_TRACK == "menu_theme":
+        return
+    path = _track_path("menu_theme")
+    if path is None:
+        return
+    try:
+        if _LOADED_TRACK != "menu_theme":
+            pygame.mixer.music.load(str(path))
+            _LOADED_TRACK = "menu_theme"
+        pygame.mixer.music.set_volume(MENU_VOLUME)
+        pygame.mixer.music.play(loops=-1)
+        _CURRENT_TRACK = "menu_theme"
+    except pygame.error:
+        # If playback fails (e.g. no audio device on the host), don't crash —
+        # the game stays fully playable, just silent.
+        _CURRENT_TRACK = None
+
+
+def stop_music() -> None:
+    """Stop whatever's playing. Safe to call when nothing is."""
+    global _CURRENT_TRACK
+    if not init():
+        return
+    try:
+        pygame.mixer.music.stop()
+    except pygame.error:
+        pass
+    _CURRENT_TRACK = None
+
+
+def set_menu_volume(volume: float) -> None:
+    """Adjust the menu theme volume (0.0..1.0). Persists across stop/play."""
+    global MENU_VOLUME
+    MENU_VOLUME = max(0.0, min(1.0, volume))
+    if not init():
+        return
+    if _CURRENT_TRACK == "menu_theme":
+        try:
+            pygame.mixer.music.set_volume(MENU_VOLUME)
+        except pygame.error:
+            pass
+
+
+def current_track() -> str | None:
+    """Test helper: return the name of the playing track, or None."""
+    return _CURRENT_TRACK

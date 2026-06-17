@@ -19,6 +19,7 @@ import pygame
 
 from cantillon_crush import __version__
 from cantillon_crush import constants as C
+from cantillon_crush import audio
 from cantillon_crush import sprites
 from cantillon_crush.bankers import Banker
 from cantillon_crush.enemies import spawn_enemy
@@ -106,11 +107,19 @@ class GameEngine:
         self.font_small = pygame.font.SysFont("Courier", 16)
         self.font_med = pygame.font.SysFont("Courier", 24, bold=True)
         self.font_big = pygame.font.SysFont("Courier", 48, bold=True)
+        # Start the menu theme on the title screen.
+        audio.play_menu_music()
 
     # ─── helpers ─────────────────────────────────────────────────────────
 
     def _to(self, s: GameState) -> None:
         self.state = s
+        # Menu theme loops across every non-gameplay screen; it stops the
+        # moment a level starts and resumes the moment we return to a menu.
+        if s == GameState.LEVEL_PLAYING:
+            audio.stop_music()
+        else:
+            audio.play_menu_music()
 
     def show_message(self, text: str, duration: float = 2.0,
                      color: tuple[int, int, int] = C.BITCOIN_ORANGE) -> None:

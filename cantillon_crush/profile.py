@@ -83,15 +83,23 @@ def _profiles_dir() -> Path:
       Linux:   $XDG_DATA_HOME or ~/.local/share/Cantillon Crush/profiles
       Windows: %APPDATA%/Cantillon Crush/profiles
 
-    If a "profiles" directory already exists in the cwd (dev / source-run
-    workflow), we honor it so existing on-disk profiles aren't orphaned.
+    Overrides:
+    - CANTILLON_CRUSH_PROFILES_DIR env var wins (used by tests to sandbox).
+    - A "profiles" dir already in cwd with .json files in it wins next, so
+      existing source-run profiles aren't orphaned when a user upgrades.
     """
+    import os
+    import sys
+
+    env_override = os.environ.get("CANTILLON_CRUSH_PROFILES_DIR")
+    if env_override:
+        dir_path = Path(env_override)
+        dir_path.mkdir(parents=True, exist_ok=True)
+        return dir_path
+
     legacy = Path(C.PROFILES_DIR)
     if legacy.is_dir() and any(legacy.glob("*.json")):
         return legacy
-
-    import os
-    import sys
 
     app_name = "Cantillon Crush"
     if sys.platform == "darwin":

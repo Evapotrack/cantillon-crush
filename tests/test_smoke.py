@@ -17,7 +17,7 @@ from cantillon_crush.player import Player
 
 
 def test_version() -> None:
-    assert __version__ == "0.9.4"
+    assert __version__ == "0.10.0"
 
 
 def test_tier_config_completeness() -> None:
@@ -286,7 +286,7 @@ def test_history_fields_nonempty() -> None:
 
 
 def test_password_round_trip(tmp_path, monkeypatch) -> None:
-    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("CANTILLON_CRUSH_PROFILES_DIR", str(tmp_path))
     from cantillon_crush.profile import create_profile, login
     create_profile("alice", "secret")
     p = login("alice", "secret")
@@ -296,14 +296,14 @@ def test_password_round_trip(tmp_path, monkeypatch) -> None:
 
 
 def test_new_profile_only_seashells_unlocked(tmp_path, monkeypatch) -> None:
-    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("CANTILLON_CRUSH_PROFILES_DIR", str(tmp_path))
     from cantillon_crush.profile import create_profile
     p = create_profile("bob", "pw12")
     assert p.get_unlocked_tiers() == [C.Tier.SEASHELLS]
 
 
 def test_profile_all_unlocked_at_top_tier(tmp_path, monkeypatch) -> None:
-    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("CANTILLON_CRUSH_PROFILES_DIR", str(tmp_path))
     from cantillon_crush.profile import create_profile
     p = create_profile("carol", "pw12")
     p.permanent_tier = C.Tier.SATOSHI_LASER.value
@@ -311,7 +311,7 @@ def test_profile_all_unlocked_at_top_tier(tmp_path, monkeypatch) -> None:
 
 
 def test_select_lower_tier_allowed(tmp_path, monkeypatch) -> None:
-    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("CANTILLON_CRUSH_PROFILES_DIR", str(tmp_path))
     from cantillon_crush.profile import create_profile
     p = create_profile("dave", "pw12")
     p.permanent_tier = C.Tier.SATOSHI_LASER.value
@@ -320,7 +320,7 @@ def test_select_lower_tier_allowed(tmp_path, monkeypatch) -> None:
 
 
 def test_select_locked_tier_rejected(tmp_path, monkeypatch) -> None:
-    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("CANTILLON_CRUSH_PROFILES_DIR", str(tmp_path))
     from cantillon_crush.profile import create_profile
     p = create_profile("erin", "pw12")
     with pytest.raises(ValueError):
@@ -379,6 +379,25 @@ def test_jekyll_survivor_only_after_secret_completed() -> None:
     assert "jekyll_survivor" in met_milestones(won)
 
 
+def test_menu_theme_asset_exists() -> None:
+    """The menu theme MP3 must ship with the package."""
+    from cantillon_crush import audio
+    path = audio._track_path("menu_theme")
+    assert path is not None, "menu_theme audio asset is missing"
+    assert path.is_file()
+    assert path.stat().st_size > 0
+
+
+def test_audio_module_no_crash_when_mixer_unavailable() -> None:
+    """All audio functions must be safe to call even with no audio device."""
+    from cantillon_crush import audio
+    # play / stop / set_volume must never raise, even on headless / no-audio
+    # hosts. They become silent no-ops.
+    audio.play_menu_music()
+    audio.set_menu_volume(0.3)
+    audio.stop_music()
+
+
 def test_secret_buyout_is_ridiculous_but_finite() -> None:
     """Secret items have a steep but reachable buyout (25M Energy)."""
     assert C.SECRET_BUYOUT_ENERGY == 25_000_000
@@ -404,7 +423,7 @@ def test_capstone_requires_all_others() -> None:
 
 def test_profile_backward_compat_old_fields(tmp_path, monkeypatch) -> None:
     """Old profile JSON (balance + energy_total) migrates into the new wallet."""
-    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("CANTILLON_CRUSH_PROFILES_DIR", str(tmp_path))
     from cantillon_crush.profile import Profile, _profiles_dir
     _profiles_dir().mkdir(parents=True, exist_ok=True)
     old = {
