@@ -60,6 +60,7 @@ _TRACK_AUDIO_OFFSET: dict[str, float] = {
     "gameplay_bitcoin": 15.0,  # L11/L12/L13/L14 — was 10.0, +5s per L12 request
     "gameplay_laser": 0.0,     # L15/L16/L17
     "gameplay_secret": 0.0,    # L99
+    "gameplay_kardashev": 0.0,  # L18 (Kardashev I bonus)
 }
 
 # Per-level overrides for tracks where one specific level needs a different
@@ -93,6 +94,7 @@ _TRACK_GAIN: dict[str, float] = {
     "gameplay_bitcoin": 1.00,
     "gameplay_laser":   0.90,
     "gameplay_secret":  0.90,
+    "gameplay_kardashev": 0.95,
 }
 
 
@@ -111,6 +113,10 @@ def _gameplay_track_for(level_number: int) -> str:
 
     if level_number == C.SECRET_LEVEL_NUMBER:
         return "gameplay_secret"
+    # Kardashev bonus level gets its own dedicated track so the alien
+    # fight doesn't reuse the Laser-block soundtrack.
+    if level_number == C.BONUS_LEVEL_NUMBER:
+        return "gameplay_kardashev"
     tier = C.tier_for_level(level_number)
     return {
         C.Tier.SEASHELLS: "gameplay_cowrie",
