@@ -263,14 +263,14 @@ LASER_BLOCK_TUNING = {
         "pierce": 2, "speed_mult": 1.20,
     },
     17: {  # final standard level — the real fight
-        # v0.13.72: softened from the original L17 calibration. Gus reached
-        # L17 on Laser+Pirate and still died 10 times averaging only 17
-        # kills/attempt — the 1-life + 0.6s invuln + 3.0x HP stack was a
-        # brick wall. hp 3.0 -> 2.3, count 1.40 -> 1.20, lives 1 -> 2,
-        # invuln 0.6 -> 0.8, speed 1.40 -> 1.30.
-        "hp_mult": 2.3, "count_mult": 1.20, "banker_mult": 1.40,
-        "spawn_floor": 0.16, "lives": 2, "invuln": 0.8,
-        "pierce": 1, "speed_mult": 1.30,
+        # v0.13.73: still too hard after v0.13.72. Gus logged 16 L17 deaths
+        # on Laser+Pirate, still no completion. Loosening the screen-density
+        # and pierce knobs the most since they punish multi-target rounds
+        # hardest. hp 2.3 -> 2.0, count 1.20 -> 1.05, spawn_floor 0.16 -> 0.20,
+        # pierce 1 -> 2 (Laser can multi-hit chaff again), speed 1.30 -> 1.20.
+        "hp_mult": 2.0, "count_mult": 1.05, "banker_mult": 1.40,
+        "spawn_floor": 0.20, "lives": 2, "invuln": 0.8,
+        "pierce": 2, "speed_mult": 1.20,
     },
 }
 
@@ -562,11 +562,11 @@ UFO_ALIEN_HP = 2
 # Quantum Bomb — a second, even rarer special dollar. Shooting it clears every
 # enemy on screen and pauses the banker's firing for a few seconds.
 QUANTUM_MIN_LEVEL = 3            # appears from level 3
-# v0.13.70: 0.004 -> 0.002 after playthrough data showed quantum bombs
-# accounting for 6.8% of all kills (283/4154 in Gus's L1-L16 run, 6%
-# in dj's L1-L13 run). At that share they're providing a free-kill
-# crutch rather than a rare power-up. Half rate brings it to ~3%.
-QUANTUM_PROBABILITY = 0.002
+# v0.13.73: 0.002 -> 0.003. The v0.13.70 half-cut overshot — quantum bombs
+# became too rare to feel like a power-up at all. 0.003 keeps them well
+# below their old 6-8%-of-kills crutch share while restoring the
+# "occasional treat" feel.
+QUANTUM_PROBABILITY = 0.003
 QUANTUM_PAUSE_SECONDS = 3.0      # banker stops firing this long
 
 # ─────────────────────────────────────────────────────────────────────────────
