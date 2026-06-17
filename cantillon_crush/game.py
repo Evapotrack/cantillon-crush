@@ -406,6 +406,13 @@ class GameEngine:
                         else:
                             self.tier_cursor = i
                         break
+            # Click a milestone card to view its description (v0.13.35).
+            if self.state == GameState.MILESTONES:
+                rects = getattr(self, "_milestone_card_rects", [])
+                for i, rect in enumerate(rects):
+                    if rect.collidepoint(event.pos):
+                        self.milestone_cursor = i
+                        break
             return True
         if event.type == pygame.KEYDOWN:
             return self._handle_keydown(event)
@@ -1701,6 +1708,10 @@ class GameEngine:
         rain_unlocked = sprites.binary_rain_layer(
             card_w - 4, card_h - 4, self.milestones_elapsed, unlocked=True)
 
+        # Track card rects so MOUSEBUTTONDOWN can map a click back to a
+        # milestone index (added v0.13.35).
+        self._milestone_card_rects: list[pygame.Rect] = []
+
         for i, (key, title, _desc, strain, kind, _thr) in enumerate(C.MILESTONES):
             r, c = divmod(i, cols)
             x = start_x + c * (card_w + gap)
@@ -1708,6 +1719,8 @@ class GameEngine:
             unlocked = key in met
             is_secret = (kind == "secret_completed")
             is_cursor = (i == self.milestone_cursor)
+            self._milestone_card_rects.append(
+                pygame.Rect(x, y, card_w, card_h))
 
             # Card background.
             if is_secret:
@@ -1738,12 +1751,11 @@ class GameEngine:
             if is_secret and not unlocked:
                 icon = sprites.secret_locked_sprite(icon_size)
             else:
-                icon = sprites.candle_sprite(strain, icon_size)
-                if not unlocked:
-                    overlay = pygame.Surface((icon_size, icon_size), pygame.SRCALPHA)
-                    overlay.fill((0, 0, 0, 150))
-                    icon = icon.copy()
-                    icon.blit(overlay, (0, 0))
+                # Lit flame iff the milestone is met — the wick stays
+                # there either way, so locked candles still read as
+                # "ready to light".
+                icon = sprites.candle_sprite(strain, icon_size,
+                                              unlocked=unlocked)
             self.screen.blit(icon, (x + 10, icon_y))
 
             # Title + status to the right of the icon, stacked.

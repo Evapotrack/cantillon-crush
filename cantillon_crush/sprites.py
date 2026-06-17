@@ -1156,22 +1156,27 @@ def secret_locked_sprite(size: int = 64) -> pygame.Surface:
     return surf
 
 
-def candle_sprite(strain_key: str, size: int = 64) -> pygame.Surface:
-    """Return a Stink'n strain candle sprite (a milestone reward icon).
+def candle_sprite(strain_key: str, size: int = 64,
+                   unlocked: bool = True) -> pygame.Surface:
+    """Return a Stink'n strain candle sprite for the milestones screen.
 
-    Special-cased: 'orange_lambo' renders the Orange Lambo reward instead of a
-    candle (used for the Jekyll Survivor milestone once unlocked).
+    Drawn as an actual candle (wax body + wick + base), not the product tin.
+    The flame above the wick lights only when ``unlocked`` is True — that's
+    the user-facing tell for whether a milestone has been earned. Locked
+    candles render dimmer wax and show only the unlit wick.
+
+    Special-cased: 'orange_lambo' renders the Orange Lambo reward instead
+    (used for the Jekyll Survivor milestone once unlocked).
     """
     if strain_key == "orange_lambo":
         return _orange_lambo_sprite(size)
 
-    cache_key = f"candle_{strain_key}_{size}"
+    cache_key = f"candle_{strain_key}_{size}_{unlocked}"
     if cache_key in _SPRITE_CACHE:
         return _SPRITE_CACHE[cache_key]
 
-    name, wax, accent, motif = C.STINKN_STRAIN.get(
+    name, wax, accent, _motif = C.STINKN_STRAIN.get(
         strain_key, ("?", (200, 200, 200), (240, 240, 240), "dot"))
-    ink = C.STINKN_INK
     s = size
     surf = _new_surface(s, s)
     cx = s // 2
@@ -1179,72 +1184,109 @@ def candle_sprite(strain_key: str, size: int = 64) -> pygame.Surface:
     def f(v: float) -> int:
         return int(v * s)
 
-    # Real Stink'n product: a short black cylindrical aluminum tin with a
-    # yellow flame logo at the top and the strain name in yellow on a band
-    # across the middle. Strain identity is carried by the small accent ring
-    # at the rim + the motif tucked next to the name.
-    tin_black = (22, 18, 22)
-    tin_dark = (10, 8, 10)
-    tin_hi = (60, 56, 60)
-    yellow = C.STINKN_YELLOW
+    # Dim the palette when the milestone is still locked so the candle
+    # reads as cold/unlit at a glance.
+    def dim(c: tuple[int, int, int], k: float = 0.45) -> tuple[int, int, int]:
+        return (int(c[0] * k), int(c[1] * k), int(c[2] * k))
 
-    # Tin body — slightly rounded rectangle. The tin is wider than tall to
-    # match the squat candle proportions.
-    tin_x = cx - f(0.36)
-    tin_y = f(0.20)
-    tin_w = f(0.72)
-    tin_h = f(0.66)
-    pygame.draw.rect(surf, tin_black, (tin_x, tin_y, tin_w, tin_h),
-                     border_radius=f(0.06))
-    # Top rim — slightly lighter ellipse to imply the open top.
-    pygame.draw.ellipse(surf, tin_dark,
-                        (tin_x, tin_y - f(0.04), tin_w, f(0.10)))
-    pygame.draw.ellipse(surf, tin_hi,
-                        (tin_x + f(0.03), tin_y - f(0.02), tin_w - f(0.06), f(0.06)))
-    # Bottom rim — slim base.
-    pygame.draw.rect(surf, tin_dark,
-                     (tin_x, tin_y + tin_h - f(0.04), tin_w, f(0.06)),
-                     border_radius=f(0.03))
-    # Strain accent: a thin colored stripe just below the top rim — this is
-    # what carries the per-strain identity since the tin itself is black.
-    pygame.draw.rect(surf, wax,
-                     (tin_x + f(0.04), tin_y + f(0.06),
-                      tin_w - f(0.08), f(0.04)))
+    wax_lit = wax
+    wax_dim = dim(wax)
+    wax_color = wax_lit if unlocked else wax_dim
+    wax_shadow = tuple(max(0, c - 50) for c in wax_color[:3])
+    wax_hi = tuple(min(255, c + 60) for c in wax_color[:3])
 
-    # Stink'n flame logo at the top: small yellow teardrop.
-    fl_cx, fl_cy = cx, tin_y + f(0.20)
-    pygame.draw.polygon(surf, (250, 160, 40), [
-        (fl_cx, fl_cy - f(0.07)),
-        (fl_cx - f(0.045), fl_cy + f(0.02)),
-        (fl_cx + f(0.045), fl_cy + f(0.02))])
-    pygame.draw.polygon(surf, yellow, [
-        (fl_cx, fl_cy - f(0.045)),
-        (fl_cx - f(0.025), fl_cy + f(0.015)),
-        (fl_cx + f(0.025), fl_cy + f(0.015))])
+    # ── Saucer base ──────────────────────────────────────────────────
+    base_y = f(0.82)
+    base_w = f(0.66)
+    base_x = cx - base_w // 2
+    pygame.draw.ellipse(surf, (60, 60, 70),
+                         (base_x, base_y, base_w, f(0.10)))
+    pygame.draw.ellipse(surf, (95, 95, 110),
+                         (base_x, base_y - 2, base_w, f(0.06)))
 
-    # Strain-name band: yellow text across the middle of the tin. We render
-    # a single bold initial since the tin is small; full name is rendered by
-    # the card caller below the sprite. Motif sits beside the initial.
-    initial = name[0].upper() if name else "?"
+    # ── Wax body ─────────────────────────────────────────────────────
+    body_x = cx - f(0.22)
+    body_y = f(0.26)
+    body_w = f(0.44)
+    body_h = f(0.56)
+    pygame.draw.rect(surf, wax_color,
+                      (body_x, body_y, body_w, body_h),
+                      border_radius=f(0.04))
+    # Side shadow + highlight to imply cylindrical wax
+    pygame.draw.line(surf, wax_shadow,
+                      (body_x + body_w - 2, body_y + 4),
+                      (body_x + body_w - 2, body_y + body_h - 4), 2)
+    pygame.draw.line(surf, wax_hi,
+                      (body_x + 3, body_y + 4),
+                      (body_x + 3, body_y + body_h - 6), 1)
+    # Pooled wax dip at the top (subtle ellipse)
+    pygame.draw.ellipse(surf, wax_shadow,
+                         (body_x + 2, body_y - 2, body_w - 4, f(0.08)))
+    pygame.draw.ellipse(surf, wax_color,
+                         (body_x + 4, body_y, body_w - 8, f(0.06)))
+
+    # ── Strain label band across the candle ──────────────────────────
+    # Black band with the strain name in yellow — full word so each
+    # candle is identifiable without needing to focus it.
+    label_y = body_y + f(0.30)
+    label_h = f(0.18)
+    pygame.draw.rect(surf, (18, 14, 22),
+                      (body_x + 2, label_y, body_w - 4, label_h))
+    pygame.draw.rect(surf, (50, 40, 60),
+                      (body_x + 2, label_y, body_w - 4, label_h), 1)
+
+    yellow = C.STINKN_YELLOW if unlocked else dim(C.STINKN_YELLOW, 0.55)
     try:
-        nfont = pygame.font.SysFont("Arial Black,Impact,Arial", max(10, int(s * 0.20)), bold=True)
+        lfont = pygame.font.SysFont(
+            "Arial Black,Impact,Arial", max(8, int(s * 0.16)), bold=True)
     except Exception:
-        nfont = pygame.font.SysFont(None, max(10, int(s * 0.22)), bold=True)
-    tx = nfont.render(initial, True, yellow)
-    band_y = tin_y + f(0.40)
-    surf.blit(tx, tx.get_rect(center=(cx - f(0.08), band_y)))
-    # Small motif beside the initial, accent-colored, to disambiguate strains
-    # with the same starting letter.
-    _draw_strain_motif(surf, motif, cx + f(0.14), band_y, f(0.07), accent, ink)
+        lfont = pygame.font.SysFont(None, max(9, int(s * 0.18)), bold=True)
+    label_text = lfont.render(name.upper(), True, yellow)
+    # Scale-to-fit so even long strain names stay readable.
+    max_w = body_w - 8
+    if label_text.get_width() > max_w:
+        scale = max_w / label_text.get_width()
+        label_text = pygame.transform.smoothscale(
+            label_text,
+            (int(label_text.get_width() * scale),
+             int(label_text.get_height() * scale)))
+    surf.blit(label_text, label_text.get_rect(
+        center=(cx, label_y + label_h // 2)))
 
-    # Subtle side highlights on the cylindrical tin to imply curvature.
-    pygame.draw.line(surf, tin_hi,
-                     (tin_x + f(0.04), tin_y + f(0.16)),
-                     (tin_x + f(0.04), tin_y + tin_h - f(0.08)), 1)
-    # Bottom shadow under the tin
-    pygame.draw.ellipse(surf, (0, 0, 0, 90),
-                        (tin_x + f(0.04), tin_y + tin_h + f(0.02),
-                         tin_w - f(0.08), f(0.05)))
+    # ── Wick ─────────────────────────────────────────────────────────
+    wick_x = cx
+    wick_top = f(0.16)
+    wick_bottom = body_y + 1
+    pygame.draw.line(surf, (30, 22, 16),
+                      (wick_x, wick_top), (wick_x, wick_bottom), 2)
+
+    # ── Flame — only when the milestone is unlocked ──────────────────
+    if unlocked:
+        # Outer glow halo
+        halo = pygame.Surface((s, s), pygame.SRCALPHA)
+        pygame.draw.circle(halo, (255, 200, 80, 70),
+                            (wick_x, wick_top - f(0.04)), f(0.16))
+        surf.blit(halo, (0, 0))
+        # Outer flame (orange teardrop)
+        pygame.draw.polygon(surf, (250, 140, 30), [
+            (wick_x, wick_top - f(0.18)),
+            (wick_x - f(0.06), wick_top - f(0.03)),
+            (wick_x, wick_top + f(0.02)),
+            (wick_x + f(0.06), wick_top - f(0.03)),
+        ])
+        # Inner flame (bright yellow)
+        pygame.draw.polygon(surf, C.STINKN_YELLOW, [
+            (wick_x, wick_top - f(0.13)),
+            (wick_x - f(0.035), wick_top - f(0.02)),
+            (wick_x, wick_top + f(0.01)),
+            (wick_x + f(0.035), wick_top - f(0.02)),
+        ])
+        # Hot core (white)
+        pygame.draw.polygon(surf, (255, 255, 230), [
+            (wick_x, wick_top - f(0.08)),
+            (wick_x - f(0.015), wick_top - f(0.01)),
+            (wick_x + f(0.015), wick_top - f(0.01)),
+        ])
 
     _SPRITE_CACHE[cache_key] = surf
     return surf
