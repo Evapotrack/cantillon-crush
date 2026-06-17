@@ -791,10 +791,16 @@ ENEMY_INTRODUCED_AT_LEVEL = {
     # threat (red zigzag note) instead of feeling like L1/L2 with bigger
     # numbers.
     EnemyType.HYPERINFLATION_NOTE: 3,
-    EnemyType.STABLECOIN: 13,        # Bitcoin Genesis era
-    EnemyType.CBDC_DRONE: 16,        # CBDC Control Grid era
-    EnemyType.KARDASHEV_ALIEN: 18,   # Kardashev I era
-    EnemyType.KARDASHEV_SCATTER: 18, # spawned by alien only
+    # v0.13.63: pulled forward 13 -> 9 so L9+ adds the teal stablecoin
+    # mix as a new perceptual layer.
+    EnemyType.STABLECOIN: 9,
+    # v0.13.63: pulled forward 16 -> 11. CBDC drones home in on the
+    # player, so adding them at L11 puts real positioning pressure on
+    # the mid-game (Silver + Stink'n Buds was coasting on stationary
+    # patterns).
+    EnemyType.CBDC_DRONE: 11,
+    EnemyType.KARDASHEV_ALIEN: 18,
+    EnemyType.KARDASHEV_SCATTER: 18,
 }
 
 
@@ -808,17 +814,27 @@ def _filter_pool_by_level(pool, level_number: int) -> tuple:
 
 
 DEFAULT_ENEMY_POOL = (
-    EnemyType.DOLLAR_BILL, EnemyType.DOLLAR_BILL, EnemyType.HYPERINFLATION_NOTE,
+    # v0.13.63: pool now lists every standard enemy so the
+    # ENEMY_INTRODUCED_AT_LEVEL filter actually surfaces stablecoin
+    # (L9+) and CBDC drone (L11+) on themes that don't have a custom
+    # pool (Bretton Woods / Nixon Shock / Digital Banking). Without
+    # these entries, the intro change had no effect.
+    EnemyType.DOLLAR_BILL, EnemyType.DOLLAR_BILL,
+    EnemyType.HYPERINFLATION_NOTE,
+    EnemyType.STABLECOIN,
+    EnemyType.CBDC_DRONE,
 )
 # Themed enemy pools per level key. Every pool keeps a thematic primary
 # (3x weight for the main type) but mixes in supporting enemies so the
 # screen always has visual variety — including red Hyperinflation Notes
 # in late levels where the user noticed monoculture (v0.13.7 tuning).
 ENEMY_POOL_BY_KEY = {
-    # 2008 Crisis: dollars are collapsing; rare red notes hint at the QE
-    # that follows.
+    # 2008 Crisis (L12): dollars + red notes thematic, with CBDC drones
+    # and stablecoins also in the mix per their intro levels (filter
+    # passes both at L12).
     "crash": (EnemyType.DOLLAR_BILL, EnemyType.DOLLAR_BILL,
-              EnemyType.DOLLAR_BILL, EnemyType.HYPERINFLATION_NOTE),
+              EnemyType.DOLLAR_BILL, EnemyType.HYPERINFLATION_NOTE,
+              EnemyType.STABLECOIN, EnemyType.CBDC_DRONE),
     # Bitcoin Genesis / ETF Era: stablecoins dominate, with the
     # underlying dollar still spawning + a rare hyperinflation note.
     "bitcoin": (EnemyType.STABLECOIN, EnemyType.STABLECOIN,

@@ -361,12 +361,10 @@ class GameEngine:
             # LASER_BLOCK_TUNING dict so L15 isn't a brick wall.
             base_banker_mult *= C.laser_block_setting(level_number, "banker_mult", 1.0)
             banker.level_difficulty_multiplier = base_banker_mult
-            # v0.13.61: spawn slope steepened 0.10 -> 0.13/level so the
-            # mid-game actually tightens. L8 was sitting at 0.45s — way
-            # above the floor — because slope 0.10 was too gentle. New
-            # slope drops L8 to ~0.32s (29% faster spawn).
-            # Floor also dropped 0.34 -> 0.28s so L11+ stays tight.
-            floor = C.laser_block_setting(level_number, "spawn_floor", 0.28)
+            # v0.13.63: floor 0.28 -> 0.22s so L10+ actually arrives at
+            # ~4.5 enemies/sec — fast enough to outpace Silver+Cannabis
+            # clear rate.
+            floor = C.laser_block_setting(level_number, "spawn_floor", 0.22)
             spawn_interval = max(
                 floor, (ENEMY_SPAWN_INTERVAL_BASE - (level_number - 1) * 0.13)
                 / C.GLOBAL_DIFFICULTY_MULT)
