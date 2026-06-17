@@ -1008,41 +1008,96 @@ def attachment_spark_sprite(attachment_key: str, size: int = 18,
             return int(v * s)
 
         if attachment_key == "cannabis_leaves":
-            # Seven-pointed cannabis leaf — central vein + symmetric blades.
+            # Recognizable seven-leaflet marijuana fan leaf. Each leaflet is a
+            # lanceolate (lance-shaped) blade with a darker midrib and serrated
+            # edges, radiating from a central node. The middle leaflet is the
+            # longest; outer leaflets get progressively shorter.
+            leaf_lt = (130, 210, 90)
             leaf = (90, 180, 70)
-            leaf_dk = (50, 130, 50)
-            ink = (20, 60, 25)
-            # Stem
-            pygame.draw.line(surf, leaf_dk, (cx, cy + f(0.40)), (cx, cy + f(0.10)), 2)
-            # Seven blades fanning upward.
-            for i, a in enumerate((-1.30, -0.85, -0.40, 0.0, 0.40, 0.85, 1.30)):
-                length = f(0.46) if abs(a) < 0.5 else (f(0.40) if abs(a) < 1.0 else f(0.30))
-                tip = (cx + int(length * math.sin(a)),
-                       cy + f(0.10) - int(length * math.cos(a)))
-                base_l = (cx + int(f(0.06) * math.cos(a)), cy + f(0.10))
-                base_r = (cx - int(f(0.06) * math.cos(a)), cy + f(0.10))
-                pygame.draw.polygon(surf, leaf, [base_l, tip, base_r])
-                pygame.draw.line(surf, leaf_dk, (cx, cy + f(0.10)), tip, 1)
-            # Center node + outline
-            pygame.draw.circle(surf, ink, (cx, cy + f(0.10)), max(1, f(0.04)))
+            leaf_dk = (45, 120, 50)
+            ink = (15, 50, 25)
+            node_x, node_y = cx, cy + f(0.18)
+            # Thin stem (petiole) from the base of the leaf to the node.
+            pygame.draw.line(surf, leaf_dk,
+                             (node_x, cy + f(0.46)), (node_x, node_y), 2)
+
+            # Lanceolate leaflet drawer — base near the node, tip out along
+            # angle `a` (radians, 0 = up). Length and width scale with `scale`.
+            def draw_leaflet(a: float, length: int, width: int) -> None:
+                sin_a, cos_a = math.sin(a), math.cos(a)
+                # Tip + base coords
+                tx = node_x + int(length * sin_a)
+                ty = node_y - int(length * cos_a)
+                # Two "shoulder" points partway up the leaflet, perpendicular
+                # to the leaflet axis, give the lance shape (widest in the
+                # lower third, tapering to the tip).
+                px, py = -cos_a, -sin_a   # perpendicular (left-of-axis)
+                sh_t = 0.32               # shoulder along axis (0 = base)
+                sx = node_x + int(length * sin_a * sh_t)
+                sy = node_y - int(length * cos_a * sh_t)
+                lx, ly = sx + int(width * px), sy + int(width * py)
+                rx, ry = sx - int(width * px), sy - int(width * py)
+                # Tail point — a small notch at the base sides for the
+                # "shoulder dip" cannabis leaflets have.
+                tail_t = 0.10
+                ttx = node_x + int(length * sin_a * tail_t)
+                tty = node_y - int(length * cos_a * tail_t)
+                ltx, lty = ttx + int(width * 0.45 * px), tty + int(width * 0.45 * py)
+                rtx, rty = ttx - int(width * 0.45 * px), tty - int(width * 0.45 * py)
+                # Fill (left half darker, right half brighter — implies light)
+                pygame.draw.polygon(surf, leaf,
+                                    [(node_x, node_y), (ltx, lty), (lx, ly),
+                                     (tx, ty), (rx, ry), (rtx, rty)])
+                # Highlight along the right (light-facing) edge.
+                pygame.draw.polygon(surf, leaf_lt,
+                                    [(node_x, node_y), (rtx, rty),
+                                     (rx, ry), (tx, ty)])
+                # Darker midrib straight down the leaflet's spine.
+                pygame.draw.line(surf, leaf_dk,
+                                 (node_x, node_y), (tx, ty), 1)
+                # Serrated edge: a few small notch ticks along the left side.
+                for t in (0.45, 0.62, 0.78):
+                    ex = node_x + int(length * sin_a * t)
+                    ey = node_y - int(length * cos_a * t)
+                    # offset slightly into the leaf and a tick outward
+                    pygame.draw.line(surf, leaf_dk,
+                                     (ex + int(width * 0.18 * px),
+                                      ey + int(width * 0.18 * py)),
+                                     (ex + int(width * 0.45 * px),
+                                      ey + int(width * 0.45 * py)), 1)
+                # Outline silhouette
+                pygame.draw.polygon(surf, ink,
+                                    [(node_x, node_y), (ltx, lty), (lx, ly),
+                                     (tx, ty), (rx, ry), (rtx, rty)], 1)
+
+            # Seven leaflets: angles in radians, length + width scale per slot.
+            #   center leaflet (a=0) is longest, outer pairs shorter.
+            spec = [
+                (0.0,   f(0.48), f(0.10)),   # central
+                (-0.55, f(0.42), f(0.09)),   # inner pair
+                ( 0.55, f(0.42), f(0.09)),
+                (-1.05, f(0.34), f(0.08)),   # mid pair
+                ( 1.05, f(0.34), f(0.08)),
+                (-1.50, f(0.24), f(0.07)),   # outer pair (almost horizontal)
+                ( 1.50, f(0.24), f(0.07)),
+            ]
+            # Draw outer-first so the central leaflet sits on top.
+            for a, length, width in sorted(spec, key=lambda t: -abs(t[0])):
+                draw_leaflet(a, length, width)
+
+            # Central node bead
+            pygame.draw.circle(surf, ink, (node_x, node_y), max(1, f(0.04)))
         elif attachment_key == "halo_sword":
             # Halo Covenant energy sword: bronze hilt at the TOP with two
             # parallel curved blades arcing downward to sharp tips. Cyan-white
-            # core with blue outer glow.
+            # core with a thin blue glow OUTLINING the silhouette (no diffuse
+            # halo).
             blade_core = (245, 252, 255)
             blade_mid = (140, 220, 255)
             blade_dk = (40, 130, 220)
-            glow_blue = (80, 180, 255)
+            glow_blue = (120, 200, 255)
             bronze = (180, 110, 70)
             bronze_dk = (110, 60, 30)
-
-            # Soft outer glow halo behind the whole silhouette.
-            glow = _new_surface(s, s)
-            for alpha, rad_frac in ((40, 0.48), (60, 0.38), (90, 0.28)):
-                pygame.draw.ellipse(glow, (*glow_blue, alpha),
-                                    (cx - f(rad_frac), f(0.18),
-                                     f(rad_frac * 2), f(0.74)))
-            surf.blit(glow, (0, 0))
 
             # Bronze hilt at the top — curved mandible shape.
             pygame.draw.ellipse(surf, bronze,
@@ -1054,17 +1109,14 @@ def attachment_spark_sprite(attachment_key: str, size: int = 18,
                 (cx - f(0.05), f(0.20)), (cx + f(0.05), f(0.20)),
                 (cx, f(0.32))])
 
-            # Two parallel curved blades. Each blade is a tapered polygon that
-            # curves slightly outward at the top (near the hilt) and tapers
-            # sharply at the bottom tip.
-            # Left blade
+            # Two parallel curved blades.
             left_blade = [
-                (cx - f(0.06), f(0.22)),   # inner top
-                (cx - f(0.22), f(0.26)),   # outer top (slight outward arc)
-                (cx - f(0.14), f(0.55)),   # outer mid
-                (cx - f(0.10), f(0.92)),   # outer tip
-                (cx - f(0.04), f(0.92)),   # inner tip
-                (cx - f(0.03), f(0.40)),   # inner mid
+                (cx - f(0.06), f(0.22)),
+                (cx - f(0.22), f(0.26)),
+                (cx - f(0.14), f(0.55)),
+                (cx - f(0.10), f(0.92)),
+                (cx - f(0.04), f(0.92)),
+                (cx - f(0.03), f(0.40)),
             ]
             right_blade = [
                 (cx + f(0.06), f(0.22)),
@@ -1077,6 +1129,8 @@ def attachment_spark_sprite(attachment_key: str, size: int = 18,
             for blade in (left_blade, right_blade):
                 pygame.draw.polygon(surf, blade_mid, blade)
                 pygame.draw.polygon(surf, blade_dk, blade, 1)
+                # Thin glow OUTLINE only — traces the blade edges, no halo.
+                pygame.draw.polygon(surf, glow_blue, blade, 2)
             # Hot white core line down the inside of each blade.
             pygame.draw.line(surf, blade_core,
                              (cx - f(0.05), f(0.30)), (cx - f(0.07), f(0.90)), 1)

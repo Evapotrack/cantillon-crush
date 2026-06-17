@@ -332,7 +332,7 @@ ATTACHMENTS = [
      150_000, 0.75, 14.0, 0.65, 260, (130, 220, 255),
      "Radiate cyan energy-sword shards. Three-quarter-damage mid tier."),
     ("pirate_sword",
-     "Flaming Pirate Sword",
+     "Pirate Sword",
      500_000, 1.00, 10.0, 0.75, 300, (255, 170, 60),
      "Radiate flaming cutlass sparks. Match your ammo's damage — top tier."),
 ]
