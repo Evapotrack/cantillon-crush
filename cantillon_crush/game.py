@@ -1277,14 +1277,6 @@ class GameEngine:
             for enemy in lvl.enemies[:]:
                 if enemy.get_rect().colliderect(proj_rect):
                     killed = enemy.take_damage(self.player.damage_per_shot)
-                    # SFX: aliens get a laser zap, everything else a tick.
-                    # Sparks (radiating attachment shards) deliberately stay
-                    # silent so high-DPS loadouts don't become a noise wall.
-                    if enemy.enemy_type in (C.EnemyType.KARDASHEV_ALIEN,
-                                              C.EnemyType.KARDASHEV_SCATTER):
-                        audio.play_sfx("alien_laser")
-                    else:
-                        audio.play_sfx("impact")
                     if killed and enemy.quantum_bomb:
                         self._detonate_quantum(lvl)
                         if proj in lvl.player_projectiles:
