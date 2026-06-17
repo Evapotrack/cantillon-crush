@@ -49,14 +49,37 @@ GAMEPLAY_VOLUME = 0.45  # slightly quieter so SFX (planned) can sit on top
 # Per-level intro-skip in seconds — for tracks with long uneventful intros,
 # specify how many seconds to skip before the loop starts. Applies to
 # gameplay tracks only (the menu theme always starts at 0:00).
+# Default audio-start offset PER TRACK. Because most tiers share a single
+# gameplay track across multiple levels, the right unit is the track, not
+# the level — once a "skip the slow intro" decision is made for the gold
+# track, it applies to every gold-tier level (v0.13.23 policy).
+_TRACK_AUDIO_OFFSET: dict[str, float] = {
+    "gameplay_cowrie": 0.0,    # default; L1/L2 overridden below
+    "gameplay_silver": 0.0,
+    "gameplay_gold": 9.0,      # L8/L9/L10 (was 5/0/7) — unified +4s on L8
+    "gameplay_bitcoin": 7.0,   # L11/L12/L13/L14
+    "gameplay_laser": 0.0,     # L15/L16/L17
+    "gameplay_secret": 0.0,    # L99
+}
+
+# Per-level overrides for tracks where one specific level needs a different
+# offset than its track default (e.g. the very long L1 intro on the cowrie
+# track). Entries here win over _TRACK_AUDIO_OFFSET.
 _LEVEL_AUDIO_OFFSET: dict[int, float] = {
     1: 11.0,    # L1 Barter & Cattle — slow ~11s intro
     2: 2.0,     # L2 Cowrie Shells — skip first 2s
-    8: 5.0,     # L8 Federal Reserve — skip first 5s
-    10: 7.0,    # L10 Nixon Shock — skip first 7s
-    13: 7.0,    # L13 Bitcoin Genesis (gameplay_bitcoin track)
-    14: 7.0,    # L14 ETF Era (same gameplay_bitcoin track) — skip first 7s
 }
+
+
+def _audio_offset_for_level(level_number: int) -> float:
+    """Where to start the gameplay track for this level.
+
+    Per-level override wins; otherwise fall back to the track default so a
+    decision made for one level in a tier propagates to its siblings.
+    """
+    if level_number in _LEVEL_AUDIO_OFFSET:
+        return _LEVEL_AUDIO_OFFSET[level_number]
+    return _TRACK_AUDIO_OFFSET.get(_gameplay_track_for(level_number), 0.0)
 
 
 _TRACK_GAIN: dict[str, float] = {
@@ -201,7 +224,7 @@ def play_gameplay_music(level_number: int) -> None:
         # No track for this tier on disk yet — fall through to silence.
         stop_music()
         return
-    start_offset = _LEVEL_AUDIO_OFFSET.get(level_number, 0.0)
+    start_offset = _audio_offset_for_level(level_number)
     try:
         pygame.mixer.music.load(str(path))
         pygame.mixer.music.set_volume(_effective_volume(track, GAMEPLAY_VOLUME))
