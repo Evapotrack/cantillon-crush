@@ -104,12 +104,16 @@ class GameEngine:
         self.login_error: str = ""
         self.level_cursor: int = 1
         # Fonts
-        self.font_small = pygame.font.SysFont("Courier", 16)
-        self.font_med = pygame.font.SysFont("Courier", 24, bold=True)
-        self.font_big = pygame.font.SysFont("Courier", 48, bold=True)
+        # Larger fonts (bumped 2026-06-17 for laptop-screen readability).
+        self.font_small = pygame.font.SysFont("Courier", 22)
+        self.font_med = pygame.font.SysFont("Courier", 32, bold=True)
+        self.font_big = pygame.font.SysFont("Courier", 56, bold=True)
         # Countdown from when LEVEL_PLAYING is entered until the gameplay
         # track starts (gives a moment of silence as the level "lands").
         self._gameplay_music_delay: float = 0.0
+        # Accumulated time inside the current level (drives the parallax
+        # starfield background so it scrolls smoothly during gameplay).
+        self._level_elapsed: float = 0.0
         # Start the menu theme on the title screen.
         audio.play_menu_music()
 
@@ -163,6 +167,18 @@ class GameEngine:
     def _save_profile(self) -> None:
         if self.profile is None or self.player is None:
             return
+        # Guest profile is ephemeral — sync to in-memory state but never write
+        # to disk. Wipes when the user quits/closes the app/logs out.
+        if getattr(self.profile, "is_guest", False):
+            self.profile.energy_current = self.player.energy_current
+            self.profile.energy_lifetime = self.player.energy_lifetime
+            self.profile.owned_skins = list(self.player.owned_skins)
+            self.profile.selected_skin = self.player.skin
+            self.profile.owned_attachments = list(self.player.owned_attachments)
+            self.profile.selected_attachment = self.player.attachment
+            self.profile.permanent_tier = self.player.permanent_tier.value
+            self.profile.selected_tier = self.player.selected_tier.value
+            return
         self.profile.energy_current = self.player.energy_current
         self.profile.energy_lifetime = self.player.energy_lifetime
         self.profile.owned_skins = list(self.player.owned_skins)
@@ -207,6 +223,16 @@ class GameEngine:
 
     def _finish_login(self, profile: Profile) -> None:
         self.profile = profile
+        self._init_player_from_profile()
+        self.input_buffer = ""
+        self.login_error = ""
+        self._to(GameState.MAIN_MENU)
+
+    def _finish_guest_login(self) -> None:
+        """Create an ephemeral in-memory Guest profile that never touches disk."""
+        guest = Profile(username="Guest", password_hash="")
+        guest.is_guest = True
+        self.profile = guest
         self._init_player_from_profile()
         self.input_buffer = ""
         self.login_error = ""
@@ -263,6 +289,7 @@ class GameEngine:
         self.player.run_energy = 0
         self.player.move_left = self.player.move_right = False
         self.player.lives = C.PLAYER_START_LIVES
+        self._level_elapsed = 0.0
         self.player.powerup_active = False
         self._save_profile()  # auto-save when a level is selected/started
         self.show_message(f"Level {level_number}: {theme_name}", 2.2)
@@ -306,6 +333,11 @@ class GameEngine:
                 self.input_buffer = ""
                 self.login_error = ""
                 self._to(GameState.CREATE_USERNAME)
+                return True
+            if key == pygame.K_g:
+                # Guest: ephemeral in-memory profile, no password, never saved.
+                # Wipes on quit/close/log-out (no JSON file is ever written).
+                self._finish_guest_login()
                 return True
             # number keys select an existing profile
             idx = key - pygame.K_1
@@ -714,6 +746,7 @@ class GameEngine:
     def _update_level(self, dt: float) -> None:
         assert self.current_level is not None and self.player is not None
         lvl = self.current_level
+        self._level_elapsed += dt
         self.player.update(dt, C.BASE_WIDTH)
         for b in lvl.all_bankers():
             b.update(dt, C.BASE_WIDTH)
@@ -945,16 +978,18 @@ class GameEngine:
     def _draw_profile_select(self) -> None:
         sw, sh = self.screen.get_size()
         self._center(self.font_big.render("Choose Player", True, C.BITCOIN_ORANGE), sh // 5)
-        y = sh // 5 + 80
+        y = sh // 5 + 110
         if not self.profiles_list:
-            self._center(self.font_small.render("No players yet.", True, (180, 180, 180)), y)
-            y += 36
+            self._center(self.font_small.render("No saved players yet.", True, (180, 180, 180)), y)
+            y += 44
         for i, name in enumerate(self.profiles_list[:8]):
             self._center(self.font_med.render(f"[{i+1}] {name}", True, C.WHITE), y)
-            y += 40
-        y += 20
+            y += 48
+        y += 28
         self._center(self.font_med.render("[N] New player", True, C.GOLD_YELLOW), y)
-        self._center(self.font_small.render("[Q] Quit", True, (160, 160, 160)), y + 40)
+        y += 48
+        self._center(self.font_med.render("[G] Guest (no save)", True, (140, 200, 220)), y)
+        self._center(self.font_small.render("[Q] Quit", True, (160, 160, 160)), y + 56)
 
     def _draw_login_password(self) -> None:
         sw, sh = self.screen.get_size()
@@ -986,34 +1021,55 @@ class GameEngine:
 
     def _draw_main_menu(self) -> None:
         sw, sh = self.screen.get_size()
+        assert self.profile is not None and self.player is not None
+
+        # Title (large, centered).
         title = self.font_big.render("Cantillon Crush", True, C.BITCOIN_ORANGE)
         if title.get_width() > sw * 0.9:
             sc = (sw * 0.9) / title.get_width()
-            title = pygame.transform.scale(title, (int(title.get_width() * sc), int(title.get_height() * sc)))
-        self._center(title, sh // 4)
-        assert self.profile is not None and self.player is not None
+            title = pygame.transform.scale(
+                title, (int(title.get_width() * sc), int(title.get_height() * sc)))
+        self._center(title, 90)
+
+        # Currently equipped currency, BIG, directly under the title.
+        cur_name = C.CURRENCY_NAME[self.player.selected_tier].upper()
+        cur_label = self.font_med.render(
+            f"Currency: {cur_name}", True, C.GOLD_YELLOW)
+        self._center(cur_label, 150)
+
+        # Player + progress info (small, centered).
+        info = f"Player: {self.profile.username}"
+        if getattr(self.profile, "is_guest", False):
+            info += "  (Guest — progress not saved)"
+        info += f"    Next level: {self.profile.highest_level_completed + 1}"
+        self._center(self.font_small.render(info, True, C.WHITE), 195)
+
         nxt = self.player.next_unlock_tier()
         if nxt is not None:
             cost = self.player.next_unlock_cost()
-            prog = f"Next: {C.CURRENCY_NAME[nxt]} ({self.player.energy_current}/{cost} Energy)"
+            prog = f"Next tier: {C.CURRENCY_NAME[nxt]} ({self.player.energy_current}/{cost} Energy)"
         else:
             prog = "All currencies unlocked"
-        info = f"Player: {self.profile.username}    Next level: {self.profile.highest_level_completed + 1}"
-        self._center(self.font_small.render(info, True, C.WHITE), sh // 4 + 56)
-        self._center(self.font_small.render(prog, True, C.GOLD_YELLOW), sh // 4 + 82)
+        self._center(self.font_small.render(prog, True, C.GOLD_YELLOW), 225)
         self._center(self.font_small.render(
-            f"Energy: {self.player.energy_current}    Lifetime: {self.player.energy_lifetime}",
-            True, (120, 220, 160)), sh // 4 + 106)
-        y = sh // 2 - 10
+            f"Energy wallet: {self.player.energy_current}    Lifetime: {self.player.energy_lifetime}",
+            True, (120, 220, 160)), 255)
+
+        # Menu options, LEFT-ALIGNED at sw/4 for laptop-screen UX.
+        left_x = sw // 4
+        y = 320
         for text in ("[1] Select Level", "[2] Currency", "[3] Skins",
                      "[4] Attachments", "[5] Milestones", "[6] Guide",
                      "[L] Log out", "[Q] Quit"):
-            self._center(self.font_med.render(text, True, C.WHITE), y)
-            y += 32
+            surf = self.font_med.render(text, True, C.WHITE)
+            self.screen.blit(surf, (left_x, y))
+            y += 48
+
+        # Footer: equipped skin.
         skin_label = C.SKIN_NAME[self.player.skin] if self.player.skin else "default"
         self._center(self.font_small.render(
-            f"Currency: {C.CURRENCY_NAME[self.player.selected_tier]}    Skin: {skin_label}",
-            True, (200, 200, 100)), sh - 40)
+            f"Skin: {skin_label}",
+            True, (200, 200, 100)), sh - 36)
 
     def _draw_skin_select(self) -> None:
         sw, sh = self.screen.get_size()
@@ -1028,7 +1084,7 @@ class GameEngine:
         entries = [(k, n, c, False) for k, n, c in C.SKINS]
         entries.append((C.SECRET_SKIN_KEY, C.SECRET_SKIN_NAME, 0, True))
         n = len(entries)
-        card_w, card_h = 150, 120
+        card_w, card_h = 200, 180   # bumped 2026-06-17 for laptop UX
         gap = 16
         grid_w = cols * card_w + (cols - 1) * gap
         start_x = (sw - grid_w) // 2
@@ -1286,12 +1342,8 @@ class GameEngine:
 
     def _draw_level_select(self) -> None:
         sw, sh = self.screen.get_size()
-        self._center(self.font_big.render("Select Level", True, C.BITCOIN_ORANGE), sh // 8)
         assert self.profile is not None and self.player is not None
         max_level = C.highest_unlocked_level(self.profile.highest_level_completed)
-        self._center(self.font_small.render(
-            "Most recently unlocked at top.  [Up/Down] move  [Space] play  [Esc] back",
-            True, (180, 180, 180)), sh // 8 + 44)
 
         # Vertical list, newest first; window scrolls to keep the cursor visible.
         # If Triple Crown is met, the secret Jekyll level appears at the very top.
@@ -1301,39 +1353,75 @@ class GameEngine:
                        bool(self.profile.settings.get("secret_completed", False)))
         if secret_open:
             levels_desc.insert(0, C.SECRET_LEVEL_NUMBER)
-        visible = 9
-        # Position of the cursor within the descending list (clamp if missing).
-        idx = levels_desc.index(self.level_cursor) if self.level_cursor in levels_desc else 0
+
+        # ─── Top preview panel: large emblem + name + historical description
+        # for whichever level the cursor is currently focused on. Replaces the
+        # tiny inline emblems with one big focused presentation. ────────────
+        focus = self.level_cursor if self.level_cursor in levels_desc else levels_desc[0]
+        is_focus_secret = (focus == C.SECRET_LEVEL_NUMBER)
+        if is_focus_secret:
+            fname, fkey = C.SECRET_LEVEL_NAME, C.SECRET_LEVEL_EMBLEM
+            fdesc = "Three Jekyll Island plotters at once. Boosted special drops."
+        else:
+            fname, fkey = C.level_theme(focus)
+            fdesc = C.level_description(focus)
+
+        # Big emblem on the left of the preview panel.
+        preview_y = 50
+        emblem_big = sprites.level_emblem(fkey, 130)
+        self.screen.blit(emblem_big, (sw // 2 - 360, preview_y))
+        # Title + level number to the right of the emblem.
+        title_color = C.GOLD_YELLOW if is_focus_secret else C.BITCOIN_ORANGE
+        prefix = "???" if is_focus_secret else f"Level {focus}"
+        title_surf = self.font_big.render(prefix, True, title_color)
+        self.screen.blit(title_surf, (sw // 2 - 210, preview_y + 6))
+        name_surf = self.font_med.render(fname, True, C.WHITE)
+        self.screen.blit(name_surf, (sw // 2 - 210, preview_y + 72))
+        # Wrap the historical description under the title.
+        self._wrap_text(fdesc, sw // 2 - 210, preview_y + 120, 580, (210, 210, 210))
+
+        # ─── Compact list below the preview panel ──────────────────────────
+        list_top = preview_y + 200
+        self._center(self.font_small.render(
+            "[Up/Down] move  [Space] play  [Esc] back",
+            True, (180, 180, 180)), list_top)
+
+        visible = 8
+        idx = levels_desc.index(focus)
         start = max(0, min(idx - visible // 2, max(0, len(levels_desc) - visible)))
         shown = levels_desc[start:start + visible]
 
         if start > 0:
-            self._center(self.font_small.render("^ newer", True, (140, 140, 140)), sh // 8 + 80)
-        y = sh // 8 + 110
-        row_w = 560
+            self._center(self.font_small.render("^ newer", True, (140, 140, 140)), list_top + 32)
+        y = list_top + 64
+        row_w = 600
         for n in shown:
             is_cursor = (n == self.level_cursor)
             is_secret = (n == C.SECRET_LEVEL_NUMBER)
             is_newest = (n == max_level) and not is_secret
             if is_secret:
                 tname, tkey = C.SECRET_LEVEL_NAME, C.SECRET_LEVEL_EMBLEM
-                label = f"??? : {tname}"
+                label = f"???  {tname}"
             else:
                 tname, tkey = C.level_theme(n)
                 suffix = "  (newest)" if is_newest else ""
-                label = f"Lv {n}: {tname}{suffix}"
+                label = f"Lv {n}  {tname}{suffix}"
             if is_secret:
                 color = C.BITCOIN_ORANGE if is_cursor else C.GOLD_YELLOW
             else:
                 color = C.BITCOIN_ORANGE if is_cursor else (C.GOLD_YELLOW if is_newest else C.WHITE)
             if is_cursor:
-                pygame.draw.rect(self.screen, (70, 55, 20), (sw // 2 - row_w // 2, y - 20, row_w, 40))
-                pygame.draw.rect(self.screen, C.BITCOIN_ORANGE, (sw // 2 - row_w // 2, y - 20, row_w, 40), 2)
-            emblem = sprites.level_emblem(tkey, 32)
-            self.screen.blit(emblem, emblem.get_rect(center=(sw // 2 - row_w // 2 + 26, y)))
+                pygame.draw.rect(self.screen, (70, 55, 20),
+                                 (sw // 2 - row_w // 2, y - 22, row_w, 44))
+                pygame.draw.rect(self.screen, C.BITCOIN_ORANGE,
+                                 (sw // 2 - row_w // 2, y - 22, row_w, 44), 2)
+            emblem = sprites.level_emblem(tkey, 36)
+            self.screen.blit(emblem, emblem.get_rect(
+                center=(sw // 2 - row_w // 2 + 28, y)))
             surf = self.font_med.render(label, True, color)
-            self.screen.blit(surf, surf.get_rect(midleft=(sw // 2 - row_w // 2 + 56, y)))
-            y += 44
+            self.screen.blit(surf, surf.get_rect(
+                midleft=(sw // 2 - row_w // 2 + 64, y)))
+            y += 48
         if start + visible < len(levels_desc):
             self._center(self.font_small.render("v older", True, (140, 140, 140)), y + 4)
 
@@ -1414,7 +1502,12 @@ class GameEngine:
     def _draw_level(self) -> None:
         assert self.current_level is not None and self.player is not None
         sw, sh = self.screen.get_size()
-        self.screen.blit(sprites.background_surface(sw, sh), (0, 0))
+        # Slow horizontal star parallax during gameplay so the background
+        # feels alive instead of static. Driven by the level's accumulated
+        # elapsed time so the scroll rate is independent of framerate.
+        self.screen.blit(
+            sprites.background_surface(sw, sh, self._level_elapsed * 30),
+            (0, 0))
         lvl = self.current_level
         for b in lvl.all_bankers():
             b.draw(self.screen)

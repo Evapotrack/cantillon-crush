@@ -171,12 +171,25 @@ class Profile:
     highest_level_completed: int = 0
     run_history: list = field(default_factory=list)
     settings: dict = field(default_factory=dict)
+    # Ephemeral flag (NOT persisted to JSON): True for Guest profile, which
+    # lives in memory only and wipes on quit. Set after construction by
+    # the engine's _finish_guest_login.
+    is_guest: bool = False
 
     def save(self) -> None:
-        """Write profile JSON to disk."""
+        """Write profile JSON to disk.
+
+        No-op for Guest profiles — they live in memory only and intentionally
+        leave no on-disk trace.
+        """
+        if self.is_guest:
+            return
         path = _profile_path(self.username)
+        # Strip ephemeral-only fields from the serialized form so they don't
+        # accidentally persist or break older loaders.
+        payload = {k: v for k, v in asdict(self).items() if k != "is_guest"}
         with path.open("w", encoding="utf-8") as f:
-            json.dump(asdict(self), f, indent=2)
+            json.dump(payload, f, indent=2)
 
     @classmethod
     def load(cls, username: str) -> "Profile":

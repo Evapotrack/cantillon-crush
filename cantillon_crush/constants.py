@@ -547,6 +547,35 @@ LEVEL_THEMES = [
 FINAL_LEVEL = len(LEVEL_THEMES)  # the Bitcoin Singularity level number
 
 
+# One-line description per level — used by the Level Select preview panel
+# to give players historical context for the era they're about to fight.
+LEVEL_DESCRIPTION = {
+    1:  "Before money: direct barter and cattle as a unit of account.",
+    2:  "~1200 BCE — cowrie shells, the first widespread non-state currency.",
+    3:  "~600 BCE Lydia mints the first standardized electrum coins.",
+    4:  "Roman silver denarius — debased steadily from 95% to 4% silver.",
+    5:  "Song-dynasty China invents paper money to bypass copper-coin weight.",
+    6:  "19th-century classical gold standard: money convertible to gold.",
+    7:  "London goldsmiths issue receipts that circulate as banknotes.",
+    8:  "1913: the Federal Reserve Act creates the US central bank.",
+    9:  "1944 Bretton Woods: USD pegged to gold, world pegged to USD.",
+    10: "1971: Nixon ends gold convertibility — pure fiat begins.",
+    11: "1990s-on: digital banking + electronic settlement scale globally.",
+    12: "2008: subprime collapse + bailouts — sound-money seeds are planted.",
+    13: "Jan 3 2009: Satoshi mines Block 0, the Genesis Block of Bitcoin.",
+    14: "2024-on: spot ETFs bring Bitcoin into traditional brokerage rails.",
+    15: "Fiat endgame: hyperinflation, capital controls, and a flight to BTC.",
+    16: "CBDC control grid: programmable money + surveillance compliance.",
+    17: "The Bitcoin Singularity: the world unit of account becomes BTC.",
+}
+
+
+def level_description(level_number: int) -> str:
+    """Return the one-line description for a level (clamps to the final)."""
+    return LEVEL_DESCRIPTION.get(min(level_number, FINAL_LEVEL),
+                                 LEVEL_DESCRIPTION[FINAL_LEVEL])
+
+
 def level_theme(level_number: int) -> tuple[str, str]:
     """Return (name, emblem_key) for a level; clamps to the final theme."""
     idx = min(level_number, len(LEVEL_THEMES)) - 1
