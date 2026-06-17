@@ -1257,8 +1257,10 @@ class GameEngine:
         self._center(self.font_small.render(
             "music by andrewbrown1.bandcamp.com",
             True, (140, 140, 160)), sh - 50)
+        # Bottom-left so the global mute button (bottom-right) doesn't sit
+        # on top of it (v0.13.31).
         ver = self.font_small.render(f"v{__version__}", True, (120, 120, 120))
-        self.screen.blit(ver, (sw - ver.get_width() - 12, sh - ver.get_height() - 10))
+        self.screen.blit(ver, (12, sh - ver.get_height() - 10))
 
     def _draw_profile_select(self) -> None:
         sw, sh = self.screen.get_size()
