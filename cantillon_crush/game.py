@@ -306,9 +306,12 @@ class GameEngine:
                 b.level_difficulty_multiplier = (
                     1.0 + 0.05 * (C.FINAL_LEVEL - 1)) * C.GLOBAL_DIFFICULTY_MULT
                 bankers.append(b)
-            spawn_interval = 0.45 / C.GLOBAL_DIFFICULTY_MULT
-            # Secret level is the longest fight in the game (doubled v0.13.1).
-            enemies_to_spawn = int(100 + C.FINAL_LEVEL * 8)
+            # v0.13.14: doubled spawn density + count after Laser-tier ammo
+            # made the fight trivial. ~488 enemies at a ~0.30s tick = much
+            # busier screen, longer fight, and with SECRET_LEVEL_ENEMY_HP_MULT
+            # baked into spawns it's no longer a one-shot grind.
+            spawn_interval = 0.30 / C.GLOBAL_DIFFICULTY_MULT
+            enemies_to_spawn = int(200 + C.FINAL_LEVEL * 16)
             self.current_level = Level(
                 level_number=level_number, banker=bankers[0],
                 extra_bankers=bankers[1:],
@@ -908,24 +911,27 @@ class GameEngine:
         for b in lvl.all_bankers():
             b.update(dt, C.BASE_WIDTH)
 
+        pool = C.level_enemy_pool(lvl.level_number, lvl.theme_key)
         for b in list(lvl.all_bankers()):
             if b.try_fire() and lvl.enemies_remaining_to_spawn > 0:
-                etype = random.choice(C.level_enemy_pool(lvl.level_number))
+                etype = random.choice(pool)
                 glow, quantum = self._roll_specials(lvl.level_number)
                 e = spawn_enemy(etype, x=b.x, y=b.y + 30,
                                 orange_glow=glow, quantum_bomb=quantum,
                                 denomination=self._denomination_for(lvl.level_number, etype))
+                self._apply_secret_hp_scaling(lvl, e)
                 lvl.enemies.append(e)
                 lvl.enemies_remaining_to_spawn = max(0, lvl.enemies_remaining_to_spawn - 1)
 
         lvl.spawn_timer += dt
         if lvl.spawn_timer >= lvl.spawn_interval and lvl.enemies_remaining_to_spawn > 0:
             lvl.spawn_timer = 0
-            etype = random.choice(C.level_enemy_pool(lvl.level_number))
+            etype = random.choice(pool)
             glow, quantum = self._roll_specials(lvl.level_number)
             e = spawn_enemy(etype, x=random.uniform(40, C.BASE_WIDTH - 40), y=10,
                           orange_glow=glow, quantum_bomb=quantum,
                           denomination=self._denomination_for(lvl.level_number, etype))
+            self._apply_secret_hp_scaling(lvl, e)
             lvl.enemies.append(e)
             lvl.enemies_remaining_to_spawn = max(0, lvl.enemies_remaining_to_spawn - 1)
 
@@ -956,6 +962,15 @@ class GameEngine:
             self._complete_level()
         if self.player.lives <= 0:
             self._game_over()
+
+    def _apply_secret_hp_scaling(self, lvl: Level, enemy) -> None:
+        """Beef up secret-level enemies so Laser ammo can't one-shot the
+        screen. Skipped for scatter orbs (already glass-cannon)."""
+        if not lvl.is_secret:
+            return
+        if enemy.enemy_type == C.EnemyType.KARDASHEV_SCATTER:
+            return
+        enemy.hp = max(1, int(round(enemy.hp * C.SECRET_LEVEL_ENEMY_HP_MULT)))
 
     def _spawn_alien_scatter(self, alien: KardashevAlien) -> None:
         """Discharge the alien's charged blast: a downward fan of scatter orbs."""

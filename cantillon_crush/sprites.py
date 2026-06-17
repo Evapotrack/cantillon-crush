@@ -161,18 +161,41 @@ def player_sprite(tier: C.Tier, powerup: bool = False) -> pygame.Surface:
         _SPRITE_CACHE[key] = surf
         return surf
 
-    # Silver / Bitcoin: ship-shape (triangle) with tier color
+    # Bitcoin tier: atomic-coin look — orange disc with crossed electron
+    # orbits and a centered "B" (user request v0.13.14, was a triangle ship).
+    if tier == C.Tier.BITCOIN:
+        cy = h // 2
+        body = C.BITCOIN_ORANGE
+        body_dk = (185, 105, 18)
+        rim_hot = (255, 200, 110)
+        # Coin face
+        pygame.draw.circle(surf, body, (cx, cy), 19)
+        pygame.draw.circle(surf, rim_hot, (cx, cy), 19, 1)
+        # Soft top-left specular highlight
+        pygame.draw.circle(surf, (255, 220, 150), (cx - 6, cy - 7), 4)
+        # Electron orbits — two ellipses crossed at right angles
+        orbit = (255, 235, 200)
+        pygame.draw.ellipse(surf, orbit, (cx - 22, cy - 7, 44, 14), 2)
+        pygame.draw.ellipse(surf, orbit, (cx - 7, cy - 22, 14, 44), 2)
+        # Electron dots at orbit poles
+        for ex, ey in ((cx - 22, cy), (cx + 21, cy),
+                        (cx, cy - 22), (cx, cy + 21)):
+            pygame.draw.circle(surf, (255, 250, 220), (ex, ey), 2)
+        # Coin outline
+        pygame.draw.circle(surf, body_dk, (cx, cy), 19, 2)
+        # Centered Bitcoin "B"
+        _draw_letter(surf, "B", C.WHITE, (cx, cy), size=22)
+        surf = pygame.transform.smoothscale(surf, (PLAYER_W, PLAYER_H))
+        _SPRITE_CACHE[key] = surf
+        return surf
+
+    # Silver: ship-shape (triangle) — kept as-is.
     points = [(cx, 6), (6, h - 6), (w - 6, h - 6)]
     pygame.draw.polygon(surf, color, points)
     cockpit_color = tuple(max(0, c - 60) for c in color[:3])
     inner = [(cx, 14), (14, h - 12), (w - 14, h - 12)]
     pygame.draw.polygon(surf, cockpit_color, inner)
-
-    label = {
-        C.Tier.SILVER: "Ag",
-        C.Tier.BITCOIN: "B",
-    }[tier]
-    _draw_letter(surf, label, C.WHITE, (cx, h - 18), size=16)
+    _draw_letter(surf, "Ag", C.WHITE, (cx, h - 18), size=16)
 
     surf = pygame.transform.smoothscale(surf, (PLAYER_W, PLAYER_H))
     _SPRITE_CACHE[key] = surf

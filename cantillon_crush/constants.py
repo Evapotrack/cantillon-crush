@@ -168,6 +168,10 @@ SECRET_LEVEL_EMBLEM = "jekyll"
 # SECRET_LEVEL_BANKERS is populated below, after BankerArchetype is defined.
 SECRET_POWERUP_PROBABILITY_MULT = 4.0     # orange laser dollars appear ~4x as often
 SECRET_QUANTUM_PROBABILITY_MULT = 4.0     # quantum bombs appear ~4x as often
+# v0.13.14: secret level was clearable in one pass with Laser ammo — bumped
+# HP across the board so even top-tier ammo has to work for the kills.
+# Multiplied onto each enemy's base hp at spawn time inside the secret level.
+SECRET_LEVEL_ENEMY_HP_MULT = 2.0
 
 
 def tier_for_level(level_number: int) -> "Tier":
@@ -706,21 +710,34 @@ ENEMY_POOL_BY_KEY = {
     "kardashev": (EnemyType.DOLLAR_BILL, EnemyType.HYPERINFLATION_NOTE,
                   EnemyType.STABLECOIN, EnemyType.CBDC_DRONE,
                   EnemyType.KARDASHEV_ALIEN, EnemyType.KARDASHEV_ALIEN),
+    # Secret Jekyll Island level: red-and-blue heavy, no aliens. Hyperinflation
+    # notes carry the screen (50%), CBDC drones add tanky chaff (25%), with
+    # stables + dollars filling the rest. Combined with SECRET_LEVEL_ENEMY_HP_MULT
+    # this forces multi-hit kills even with Laser ammo.
+    "jekyll": (EnemyType.HYPERINFLATION_NOTE, EnemyType.HYPERINFLATION_NOTE,
+                EnemyType.HYPERINFLATION_NOTE, EnemyType.HYPERINFLATION_NOTE,
+                EnemyType.CBDC_DRONE, EnemyType.CBDC_DRONE,
+                EnemyType.STABLECOIN, EnemyType.DOLLAR_BILL),
 }
 
 # Levels whose banker becomes the sleek modern (CBDC/stablecoin) issuer.
 MODERN_BANKER_KEYS = {"bitcoin", "chartup", "eye", "singularity"}
 
 
-def level_enemy_pool(level_number: int):
+def level_enemy_pool(level_number: int, theme_key: str | None = None):
     """Return the tuple of enemy types this level spawns from.
 
     Applies the tier-introduction filter (v0.13.8) so enemies that haven't
     been introduced yet never appear at lower levels. Lower-tier enemies
     can always appear in higher-tier levels.
+
+    The optional `theme_key` override lets the secret Jekyll level (whose
+    level number 99 would otherwise resolve to the Kardashev theme via the
+    clamp in `level_theme`) pull from its own dedicated pool.
     """
-    _, key = level_theme(level_number)
-    pool = ENEMY_POOL_BY_KEY.get(key, DEFAULT_ENEMY_POOL)
+    if theme_key is None:
+        _, theme_key = level_theme(level_number)
+    pool = ENEMY_POOL_BY_KEY.get(theme_key, DEFAULT_ENEMY_POOL)
     return _filter_pool_by_level(pool, level_number)
 
 
