@@ -17,7 +17,7 @@ from cantillon_crush.player import Player
 
 
 def test_version() -> None:
-    assert __version__ == "0.13.45"
+    assert __version__ == "0.13.46"
 
 
 def test_tier_config_completeness() -> None:
@@ -510,6 +510,26 @@ def test_gameplay_track_assets_all_present() -> None:
         path = audio._track_path(key)
         assert path is not None, f"missing audio asset for {key}"
         assert path.is_file() and path.stat().st_size > 0
+
+
+def test_impact_sfx_assets_present() -> None:
+    """The three short impact SFX must ship with the package (v0.13.46).
+    Sparks deliberately do NOT play SFX — only main projectile + banker
+    hits, plus aliens get their own laser-zap variant."""
+    from cantillon_crush import audio
+    for key in ("impact", "banker_ouch", "alien_laser"):
+        path = audio._track_path(key)
+        assert path is not None, f"missing SFX asset for {key}"
+        assert path.is_file() and path.stat().st_size > 0
+
+
+def test_play_sfx_safe_without_mixer() -> None:
+    """play_sfx must never raise even if the mixer is dead / SFX missing."""
+    from cantillon_crush import audio
+    audio.play_sfx("impact")
+    audio.play_sfx("banker_ouch")
+    audio.play_sfx("alien_laser")
+    audio.play_sfx("nonexistent")
 
 
 def test_audio_module_no_crash_when_mixer_unavailable() -> None:

@@ -33,6 +33,17 @@ _MIXER_OK: bool | None = None
 _MUTED: bool = False
 # What track key is currently playing, or None if nothing is.
 _CURRENT_TRACK: str | None = None
+
+# Loaded short SFX (pygame.mixer.Sound), keyed by name (e.g. 'impact').
+# Loaded lazily on first init() so the mixer is ready.
+_SFX: dict[str, "pygame.mixer.Sound"] = {}
+# Last-play timestamp per SFX key — used to suppress rapid replays so the
+# audio doesn't become a wall on high-DPS loadouts.
+_SFX_LAST_PLAY: dict[str, float] = {}
+# Minimum gap between consecutive plays of the same SFX (seconds).
+_SFX_SUPPRESS_WINDOW = 0.08
+# Master SFX volume — independent of the music volume controls.
+SFX_VOLUME = 0.55
 # Loaded but stopped — used so resuming the menu theme after gameplay doesn't
 # re-stream the file from disk every time.
 _LOADED_TRACK: str | None = None
@@ -174,6 +185,7 @@ def init() -> bool:
         pygame.mixer.pre_init(frequency=44100, size=-16, channels=2, buffer=1024)
         pygame.mixer.init()
         _MIXER_OK = True
+        _load_sfx()
     except (pygame.error, RuntimeError, OSError):
         # Don't cache the failure — next call will retry. OSError covers
         # ALSA / CoreAudio device-busy errors that aren't pygame.error.
@@ -293,3 +305,54 @@ def set_menu_volume(volume: float) -> None:
 def current_track() -> str | None:
     """Test helper: return the name of the playing track, or None."""
     return _CURRENT_TRACK
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Short SFX — impact / banker_ouch / alien_laser (v0.13.46)
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+_SFX_KEYS = ("impact", "banker_ouch", "alien_laser")
+
+
+def _load_sfx() -> None:
+    """Load the short impact-sound WAVs into pygame.mixer.Sound objects.
+
+    Failures (missing files / mixer not ready) are silent — the rest of the
+    game stays playable without SFX, just quieter."""
+    import time as _time  # local to keep module-level imports lean
+
+    for key in _SFX_KEYS:
+        if key in _SFX:
+            continue
+        path = _track_path(key)
+        if path is None:
+            continue
+        try:
+            snd = pygame.mixer.Sound(str(path))
+            snd.set_volume(SFX_VOLUME)
+            _SFX[key] = snd
+        except (pygame.error, OSError):
+            pass
+
+
+def play_sfx(key: str) -> None:
+    """Play a short impact sound, respecting mute + per-key rate limiting.
+
+    Sparks deliberately don't call this — the user wanted spark impacts
+    silent so high-DPS loadouts don't become a noise wall.
+    """
+    if _MUTED or not _MIXER_OK:
+        return
+    snd = _SFX.get(key)
+    if snd is None:
+        return
+    import time as _time
+    now = _time.monotonic()
+    if now - _SFX_LAST_PLAY.get(key, 0.0) < _SFX_SUPPRESS_WINDOW:
+        return
+    _SFX_LAST_PLAY[key] = now
+    try:
+        snd.play()
+    except pygame.error:
+        pass
