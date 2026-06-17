@@ -54,7 +54,8 @@ ENEMY_SPAWN_INTERVAL_BASE = 1.4
 @dataclass
 class Level:
     level_number: int
-    banker: Banker
+    banker: Banker                                    # primary banker
+    extra_bankers: list = field(default_factory=list)  # secret level adds 2 more
     theme_name: str = ""
     theme_key: str = ""
     enemies: list = field(default_factory=list)
@@ -63,6 +64,14 @@ class Level:
     spawn_timer: float = 0.0
     spawn_interval: float = ENEMY_SPAWN_INTERVAL_BASE
     enemies_remaining_to_spawn: int = 20
+    powerup_prob_mult: float = 1.0
+    quantum_prob_mult: float = 1.0
+    is_secret: bool = False
+
+    def all_bankers(self):
+        yield self.banker
+        for b in self.extra_bankers:
+            yield b
 
 
 class GameEngine:
@@ -76,6 +85,7 @@ class GameEngine:
         self.pending_milestones: list = []
         self.skin_cursor: int = 0
         self.title_elapsed: float = 0.0
+        self.milestones_elapsed: float = 0.0
         # Toast queue — milestones can stack three deep when one run satisfies
         # several at once; each pops in turn for `duration` seconds.
         self.toast_queue: list[tuple[str, float, tuple[int, int, int]]] = []
@@ -144,6 +154,7 @@ class GameEngine:
             owned_skins=frozenset(self.player.owned_skins),
             energy_lifetime=self.player.energy_lifetime,
             highest_level_completed=self.profile.highest_level_completed,
+            secret_completed=bool(self.profile.settings.get("secret_completed", False)),
         )
 
     def _check_milestones(self) -> None:
@@ -170,20 +181,46 @@ class GameEngine:
 
     def start_level(self, level_number: int) -> None:
         assert self.player is not None
-        lc = get_level(level_number)
-        theme_name, theme_key = C.level_theme(level_number)
-        archetype = lc.banker_archetype
-        if theme_key in C.MODERN_BANKER_KEYS:
-            archetype = C.BankerArchetype.TECH_CBDC
-        banker = Banker(archetype=archetype, x=C.BASE_WIDTH / 2)
-        banker.level_difficulty_multiplier = 1.0 + 0.05 * (level_number - 1)
-        spawn_interval = max(0.4, ENEMY_SPAWN_INTERVAL_BASE - (level_number - 1) * 0.05)
-        enemies_to_spawn = int(15 + level_number * 2)
-        self.current_level = Level(
-            level_number=level_number, banker=banker,
-            theme_name=theme_name, theme_key=theme_key,
-            spawn_interval=spawn_interval, enemies_remaining_to_spawn=enemies_to_spawn,
-        )
+        is_secret = (level_number == C.SECRET_LEVEL_NUMBER)
+        if is_secret:
+            theme_name, theme_key = C.SECRET_LEVEL_NAME, C.SECRET_LEVEL_EMBLEM
+            # Three Jekyll-attendee bankers shuffling across the screen.
+            archetypes = list(C.SECRET_LEVEL_BANKERS)
+            xs = [C.BASE_WIDTH * (i + 1) / (len(archetypes) + 1)
+                  for i in range(len(archetypes))]
+            bankers = []
+            for a, bx in zip(archetypes, xs):
+                b = Banker(archetype=a, x=bx)
+                b.level_difficulty_multiplier = 1.0 + 0.05 * (C.FINAL_LEVEL - 1)
+                bankers.append(b)
+            spawn_interval = 0.45
+            enemies_to_spawn = int(20 + C.FINAL_LEVEL * 2)
+            self.current_level = Level(
+                level_number=level_number, banker=bankers[0],
+                extra_bankers=bankers[1:],
+                theme_name=theme_name, theme_key=theme_key,
+                spawn_interval=spawn_interval,
+                enemies_remaining_to_spawn=enemies_to_spawn,
+                powerup_prob_mult=C.SECRET_POWERUP_PROBABILITY_MULT,
+                quantum_prob_mult=C.SECRET_QUANTUM_PROBABILITY_MULT,
+                is_secret=True,
+            )
+        else:
+            lc = get_level(level_number)
+            theme_name, theme_key = C.level_theme(level_number)
+            archetype = lc.banker_archetype
+            if theme_key in C.MODERN_BANKER_KEYS:
+                archetype = C.BankerArchetype.TECH_CBDC
+            banker = Banker(archetype=archetype, x=C.BASE_WIDTH / 2)
+            banker.level_difficulty_multiplier = 1.0 + 0.05 * (level_number - 1)
+            spawn_interval = max(0.4, ENEMY_SPAWN_INTERVAL_BASE - (level_number - 1) * 0.05)
+            enemies_to_spawn = int(15 + level_number * 2)
+            self.current_level = Level(
+                level_number=level_number, banker=banker,
+                theme_name=theme_name, theme_key=theme_key,
+                spawn_interval=spawn_interval,
+                enemies_remaining_to_spawn=enemies_to_spawn,
+            )
         self.player.x = C.BASE_WIDTH / 2
         self.player.y = C.BASE_HEIGHT - 60
         self.player.run_energy = 0
@@ -284,12 +321,22 @@ class GameEngine:
         if s == GameState.LEVEL_SELECT:
             assert self.profile is not None and self.player is not None
             max_level = C.highest_unlocked_level(self.player.permanent_tier)
+            from cantillon_crush.milestones import triple_crown_met as _tc
+            secret_open = _tc(self._milestone_state())
+            # The level list, ascending (oldest -> newest -> secret if any).
+            choices = list(range(1, max_level + 1))
+            if secret_open:
+                choices.append(C.SECRET_LEVEL_NUMBER)
             if key == KEY_ESCAPE:
                 self._to(GameState.MAIN_MENU)
             elif key in (pygame.K_UP, KEY_RIGHT, pygame.K_w, pygame.K_d):
-                self.level_cursor = min(max_level, self.level_cursor + 1)  # toward newer (top)
+                # toward newer (top of list)
+                i = choices.index(self.level_cursor) if self.level_cursor in choices else len(choices) - 1
+                self.level_cursor = choices[min(len(choices) - 1, i + 1)]
             elif key in (pygame.K_DOWN, KEY_LEFT, pygame.K_s, pygame.K_a):
-                self.level_cursor = max(1, self.level_cursor - 1)          # toward older (bottom)
+                # toward older (bottom)
+                i = choices.index(self.level_cursor) if self.level_cursor in choices else 0
+                self.level_cursor = choices[max(0, i - 1)]
             elif key in (KEY_FIRE, pygame.K_RETURN):
                 self.start_level(self.level_cursor)
             return True
@@ -500,12 +547,21 @@ class GameEngine:
                     self.show_message(text, dur, color)
         if self.state == GameState.TITLE:
             self.title_elapsed += dt
+        elif self.state == GameState.MILESTONES:
+            self.milestones_elapsed += dt
         elif self.state == GameState.LEVEL_PLAYING:
             self._update_level(dt)
 
     def _roll_specials(self, level: int) -> tuple[bool, bool]:
-        """Return (orange_glow, quantum_bomb). Quantum is rarest; mutually exclusive."""
-        if level >= C.QUANTUM_MIN_LEVEL and random.random() < C.QUANTUM_PROBABILITY:
+        """Return (orange_glow, quantum_bomb). Quantum is rarest; mutually exclusive.
+
+        Multipliers from the current Level (e.g. the secret Jekyll level) make
+        special dollars appear far more often than usual.
+        """
+        lvl = self.current_level
+        qmult = lvl.quantum_prob_mult if lvl is not None else 1.0
+        pmult = lvl.powerup_prob_mult if lvl is not None else 1.0
+        if level >= C.QUANTUM_MIN_LEVEL and random.random() < C.QUANTUM_PROBABILITY * qmult:
             return (False, True)
         if level >= C.POWERUP_MIN_LEVEL and random.random() < C.POWERUP_GLOW_PROBABILITY:
             return (True, False)
@@ -521,16 +577,18 @@ class GameEngine:
         assert self.current_level is not None and self.player is not None
         lvl = self.current_level
         self.player.update(dt, C.BASE_WIDTH)
-        lvl.banker.update(dt, C.BASE_WIDTH)
+        for b in lvl.all_bankers():
+            b.update(dt, C.BASE_WIDTH)
 
-        if lvl.banker.try_fire():
-            etype = random.choice(C.level_enemy_pool(lvl.level_number))
-            glow, quantum = self._roll_specials(lvl.level_number)
-            e = spawn_enemy(etype, x=lvl.banker.x, y=lvl.banker.y + 30,
-                          orange_glow=glow, quantum_bomb=quantum,
-                          denomination=self._denomination_for(lvl.level_number, etype))
-            lvl.enemies.append(e)
-            lvl.enemies_remaining_to_spawn = max(0, lvl.enemies_remaining_to_spawn - 1)
+        for b in list(lvl.all_bankers()):
+            if b.try_fire() and lvl.enemies_remaining_to_spawn > 0:
+                etype = random.choice(C.level_enemy_pool(lvl.level_number))
+                glow, quantum = self._roll_specials(lvl.level_number)
+                e = spawn_enemy(etype, x=b.x, y=b.y + 30,
+                                orange_glow=glow, quantum_bomb=quantum,
+                                denomination=self._denomination_for(lvl.level_number, etype))
+                lvl.enemies.append(e)
+                lvl.enemies_remaining_to_spawn = max(0, lvl.enemies_remaining_to_spawn - 1)
 
         lvl.spawn_timer += dt
         if lvl.spawn_timer >= lvl.spawn_interval and lvl.enemies_remaining_to_spawn > 0:
@@ -596,7 +654,8 @@ class GameEngine:
             lvl.energy_earned += gained_each
             self.player.add_run_energy(gained_each)
         lvl.enemies.clear()
-        lvl.banker.firing_pause_timer = C.QUANTUM_PAUSE_SECONDS
+        for b in lvl.all_bankers():
+            b.firing_pause_timer = C.QUANTUM_PAUSE_SECONDS
         self.show_message("QUANTUM BOMB!", 1.8)
 
     def _handle_player_enemy_collisions(self) -> None:
@@ -614,8 +673,14 @@ class GameEngine:
     def _complete_level(self) -> None:
         assert self.current_level is not None and self.profile is not None
         self.player.bank_run(C.LEVEL_COMPLETE_BONUS_COINS)
-        if self.current_level.level_number > self.profile.highest_level_completed:
-            self.profile.highest_level_completed = self.current_level.level_number
+        lvl_num = self.current_level.level_number
+        if self.current_level.is_secret:
+            # Beating the secret level flips a flag the milestone evaluator
+            # reads. highest_level_completed is left untouched (secret # > 17).
+            self.profile.settings["secret_completed"] = True
+        else:
+            if lvl_num > self.profile.highest_level_completed:
+                self.profile.highest_level_completed = lvl_num
         self._save_profile()
         self._check_milestones()
         self._to(GameState.LEVEL_COMPLETE)
@@ -640,6 +705,7 @@ class GameEngine:
             GameState.CHARACTER_SELECT: self._draw_character_select,
             GameState.SKIN_SELECT: self._draw_skin_select,
             GameState.LEVEL_SELECT: self._draw_level_select,
+            GameState.MILESTONES: self._draw_milestones,
             GameState.INFO: self._draw_info,
             GameState.LEVEL_PLAYING: self._draw_level,
             GameState.LEVEL_COMPLETE: self._draw_level_complete,
@@ -724,20 +790,23 @@ class GameEngine:
             title = pygame.transform.scale(title, (int(title.get_width() * sc), int(title.get_height() * sc)))
         self._center(title, sh // 4)
         assert self.profile is not None and self.player is not None
-        cur = C.CURRENCY_NAME[self.player.permanent_tier]
         nxt = self.player.next_unlock_tier()
         if nxt is not None:
-            prog = f"{self.player.balance}/{self.player.next_unlock_cost()} {cur} -> {C.CURRENCY_NAME[nxt]}"
+            cost = self.player.next_unlock_cost()
+            prog = f"Next: {C.CURRENCY_NAME[nxt]} ({self.player.energy_current}/{cost} Energy)"
         else:
-            prog = "all currencies unlocked"
+            prog = "All currencies unlocked"
         info = f"Player: {self.profile.username}    Next level: {self.profile.highest_level_completed + 1}"
         self._center(self.font_small.render(info, True, C.WHITE), sh // 4 + 56)
         self._center(self.font_small.render(prog, True, C.GOLD_YELLOW), sh // 4 + 82)
-        self._center(self.font_small.render(f"Energy: {self.player.energy_total}", True, (120, 220, 160)), sh // 4 + 106)
+        self._center(self.font_small.render(
+            f"Energy: {self.player.energy_current}    Lifetime: {self.player.energy_lifetime}",
+            True, (120, 220, 160)), sh // 4 + 106)
         y = sh // 2 - 10
-        for text in ("[1] Select Level", "[2] Currency", "[3] Skins", "[4] Guide", "[L] Log out", "[Q] Quit"):
+        for text in ("[1] Select Level", "[2] Currency", "[3] Skins",
+                     "[4] Milestones", "[5] Guide", "[L] Log out", "[Q] Quit"):
             self._center(self.font_med.render(text, True, C.WHITE), y)
-            y += 40
+            y += 36
         skin_label = C.SKIN_NAME[self.player.skin] if self.player.skin else "default"
         self._center(self.font_small.render(
             f"Currency: {C.CURRENCY_NAME[self.player.selected_tier]}    Skin: {skin_label}",
@@ -748,7 +817,7 @@ class GameEngine:
         self._center(self.font_med.render("Skins", True, C.BITCOIN_ORANGE), 32)
         assert self.profile is not None and self.player is not None
         self._center(self.font_small.render(
-            f"Energy: {self.player.energy_total}    [arrows] move  [Space] equip  [Backspace] default  [Esc] back",
+            f"Energy: {self.player.energy_current}    [arrows] move  [Space] buy/equip  [Backspace] default  [Esc] back",
             True, (180, 180, 180)), 60)
         unlocked = self.profile.get_unlocked_skins()
         cols = self.SKIN_COLS
@@ -791,6 +860,87 @@ class GameEngine:
         self._center(self.font_med.render(fname, True, C.BITCOIN_ORANGE), sh - 70)
         self._wrap_text(desc, 60, sh - 48, sw - 120, (210, 210, 210), center_x=sw // 2)
 
+    def _draw_milestones(self) -> None:
+        sw, sh = self.screen.get_size()
+        assert self.profile is not None and self.player is not None
+
+        # Stink'n logo at the top, with "In Honor of" header above the candles.
+        logo = sprites.stinkn_logo(min(320, sw - 80))
+        self.screen.blit(logo, logo.get_rect(center=(sw // 2, 52)))
+        hdr = self.font_small.render(
+            "Milestones — In Honor of Stink'n", True, C.STINKN_YELLOW)
+        self.screen.blit(hdr, hdr.get_rect(center=(sw // 2, logo.get_height() + 18)))
+
+        met = set(self.profile.milestones_met)
+        # 4-column grid of milestone cards.
+        cols = 4
+        n = len(C.MILESTONES)
+        rows = (n + cols - 1) // cols
+        card_w, card_h = 220, 150
+        gap_x, gap_y = 16, 14
+        grid_w = cols * card_w + (cols - 1) * gap_x
+        start_x = (sw - grid_w) // 2
+        start_y = logo.get_height() + 50
+
+        # Pre-render the animated binary-rain layer ONCE per frame for the
+        # secret-level card (used twice: locked + unlocked never both shown,
+        # but the size + state is the same).
+        rain_locked = sprites.binary_rain_layer(
+            card_w - 4, card_h - 4, self.milestones_elapsed, unlocked=False)
+        rain_unlocked = sprites.binary_rain_layer(
+            card_w - 4, card_h - 4, self.milestones_elapsed, unlocked=True)
+
+        for i, (key, title, desc, strain, kind, _thr) in enumerate(C.MILESTONES):
+            r, c = divmod(i, cols)
+            x = start_x + c * (card_w + gap_x)
+            y = start_y + r * (card_h + gap_y)
+            unlocked = key in met
+            is_secret = (kind == "secret_completed")
+
+            # Card background. Secret-level card uses the binary-rain layer
+            # behind the icon; everything else gets a plain dark panel.
+            if is_secret:
+                rain = rain_unlocked if unlocked else rain_locked
+                self.screen.blit(rain, (x + 2, y + 2))
+            else:
+                pygame.draw.rect(self.screen, (28, 24, 34), (x, y, card_w, card_h))
+
+            border = C.STINKN_YELLOW if unlocked else (90, 90, 100)
+            if is_secret:
+                border = C.GOLD_YELLOW if not unlocked else C.BITCOIN_ORANGE
+            pygame.draw.rect(self.screen, border, (x, y, card_w, card_h),
+                             3 if unlocked else 1)
+
+            # Icon: locked secret = gold "?", unlocked secret = Orange Lambo,
+            # every other milestone = its strain candle (greyed if locked).
+            icon_size = 80
+            cx_card = x + card_w // 2
+            if is_secret and not unlocked:
+                icon = sprites.secret_locked_sprite(icon_size)
+            else:
+                icon = sprites.candle_sprite(strain, icon_size)
+                if not unlocked:
+                    overlay = pygame.Surface((icon_size, icon_size), pygame.SRCALPHA)
+                    overlay.fill((0, 0, 0, 170))
+                    icon = icon.copy()
+                    icon.blit(overlay, (0, 0))
+            self.screen.blit(icon, icon.get_rect(center=(cx_card, y + 50)))
+
+            # Title band — solid dark behind the text so it stays legible even
+            # over the binary-rain animation on the secret card.
+            band_h = 28
+            band = pygame.Surface((card_w - 6, band_h), pygame.SRCALPHA)
+            band.fill((0, 0, 0, 200))
+            self.screen.blit(band, (x + 3, y + card_h - band_h - 3))
+            title_color = C.STINKN_YELLOW if unlocked else (170, 170, 175)
+            t = self.font_small.render(title, True, title_color)
+            self.screen.blit(t, t.get_rect(center=(cx_card, y + card_h - band_h // 2 - 3)))
+
+        # Footer with totals.
+        foot = (f"Met: {len(met)}/{len(C.MILESTONES)}    "
+                f"Lifetime Energy: {self.player.energy_lifetime}    [Esc] back")
+        self._center(self.font_small.render(foot, True, (200, 200, 200)), sh - 22)
+
     def _draw_info(self) -> None:
         sw, sh = self.screen.get_size()
         self._center(self.font_big.render("Field Guide", True, C.BITCOIN_ORANGE), 44)
@@ -825,16 +975,21 @@ class GameEngine:
     def _draw_level_select(self) -> None:
         sw, sh = self.screen.get_size()
         self._center(self.font_big.render("Select Level", True, C.BITCOIN_ORANGE), sh // 8)
-        assert self.profile is not None
-        max_level = self.profile.highest_level_completed + 1
+        assert self.profile is not None and self.player is not None
+        max_level = C.highest_unlocked_level(self.player.permanent_tier)
         self._center(self.font_small.render(
             "Most recently unlocked at top.  [Up/Down] move  [Space] play  [Esc] back",
             True, (180, 180, 180)), sh // 8 + 44)
 
-        # Vertical list, newest first; window scrolls to keep the cursor visible
+        # Vertical list, newest first; window scrolls to keep the cursor visible.
+        # If Triple Crown is met, the secret Jekyll level appears at the very top.
         levels_desc = list(range(max_level, 0, -1))
+        from cantillon_crush.milestones import triple_crown_met
+        if triple_crown_met(self._milestone_state()):
+            levels_desc.insert(0, C.SECRET_LEVEL_NUMBER)
         visible = 9
-        idx = max_level - self.level_cursor  # position of cursor in descending list
+        # Position of the cursor within the descending list (clamp if missing).
+        idx = levels_desc.index(self.level_cursor) if self.level_cursor in levels_desc else 0
         start = max(0, min(idx - visible // 2, max(0, len(levels_desc) - visible)))
         shown = levels_desc[start:start + visible]
 
@@ -844,11 +999,19 @@ class GameEngine:
         row_w = 560
         for n in shown:
             is_cursor = (n == self.level_cursor)
-            is_newest = (n == max_level)
-            tname, tkey = C.level_theme(n)
-            suffix = "  (newest)" if is_newest else ""
-            label = f"Lv {n}: {tname}{suffix}"
-            color = C.BITCOIN_ORANGE if is_cursor else (C.GOLD_YELLOW if is_newest else C.WHITE)
+            is_secret = (n == C.SECRET_LEVEL_NUMBER)
+            is_newest = (n == max_level) and not is_secret
+            if is_secret:
+                tname, tkey = C.SECRET_LEVEL_NAME, C.SECRET_LEVEL_EMBLEM
+                label = f"??? : {tname}"
+            else:
+                tname, tkey = C.level_theme(n)
+                suffix = "  (newest)" if is_newest else ""
+                label = f"Lv {n}: {tname}{suffix}"
+            if is_secret:
+                color = C.BITCOIN_ORANGE if is_cursor else C.GOLD_YELLOW
+            else:
+                color = C.BITCOIN_ORANGE if is_cursor else (C.GOLD_YELLOW if is_newest else C.WHITE)
             if is_cursor:
                 pygame.draw.rect(self.screen, (70, 55, 20), (sw // 2 - row_w // 2, y - 20, row_w, 40))
                 pygame.draw.rect(self.screen, C.BITCOIN_ORANGE, (sw // 2 - row_w // 2, y - 20, row_w, 40), 2)
@@ -888,10 +1051,14 @@ class GameEngine:
                 self.screen.blit(lock, (x + 1, card_y + 2))
                 locktxt = self.font_med.render("LOCKED", True, (200, 80, 80))
                 self.screen.blit(locktxt, locktxt.get_rect(center=(ccx, card_y + 50)))
-                cost = C.TIER_CONFIG[tier][1]
-                prev = C.CURRENCY_NAME[C.PREV_TIER[tier]]
-                self._wrap_text(f"Unlock {C.CURRENCY_NAME[tier]} with {cost} {prev}",
-                               x + 6, card_y + 80, card_w - 22, (200, 200, 200), center_x=ccx)
+                cost = C.TIER_ENERGY_COST[tier]
+                # Show how to unlock; only the immediate next tier is buyable.
+                if tier == self.player.next_unlock_tier():
+                    line = f"Press [U] to unlock with {cost} Energy"
+                else:
+                    line = f"Unlock {C.CURRENCY_NAME[tier]} ({cost} Energy)"
+                self._wrap_text(line, x + 6, card_y + 80, card_w - 22,
+                                (200, 200, 200), center_x=ccx)
 
         # History panel for the equipped (unlocked) tier only
         sel = self.player.selected_tier
@@ -934,12 +1101,13 @@ class GameEngine:
         sw, sh = self.screen.get_size()
         self.screen.blit(sprites.background_surface(sw, sh), (0, 0))
         lvl = self.current_level
-        lvl.banker.draw(self.screen)
-        if lvl.banker.current_speech:
-            bubble = sprites.speech_bubble(lvl.banker.current_speech, self.font_small)
-            bx = max(4, min(sw - bubble.get_width() - 4, int(lvl.banker.x) - bubble.get_width() // 4))
-            by = max(4, int(lvl.banker.y) - sprites.BANKER_H // 2 - bubble.get_height() - 4)
-            self.screen.blit(bubble, (bx, by))
+        for b in lvl.all_bankers():
+            b.draw(self.screen)
+            if b.current_speech:
+                bubble = sprites.speech_bubble(b.current_speech, self.font_small)
+                bx = max(4, min(sw - bubble.get_width() - 4, int(b.x) - bubble.get_width() // 4))
+                by = max(4, int(b.y) - sprites.BANKER_H // 2 - bubble.get_height() - 4)
+                self.screen.blit(bubble, (bx, by))
         for e in lvl.enemies:
             e.draw(self.screen)
         for p in lvl.player_projectiles:
@@ -955,14 +1123,14 @@ class GameEngine:
         heart = sprites.heart_sprite()
         for i in range(self.player.lives):
             self.screen.blit(heart, (10 + i * 22, 10))
-        # Currency progress toward next unlock
-        cur = C.CURRENCY_NAME[self.player.permanent_tier]
+        # Energy progress (wallet + this run) toward the next tier unlock.
         nxt = self.player.next_unlock_tier()
         if nxt is not None:
-            total = self.player.balance + self.player.run_coins
-            prog = f"{cur}: {total}/{self.player.next_unlock_cost()} -> {C.CURRENCY_NAME[nxt]}"
+            wallet_plus_run = self.player.energy_current + self.player.run_energy
+            prog = (f"Energy: {wallet_plus_run}/{self.player.next_unlock_cost()}"
+                    f" -> {C.CURRENCY_NAME[nxt]}")
         else:
-            prog = f"{cur} (max tier)"
+            prog = f"Energy: {self.player.energy_current + self.player.run_energy} (max tier)"
         ps = self.font_small.render(prog, True, C.GOLD_YELLOW)
         self.screen.blit(ps, (sw // 2 - ps.get_width() // 2, 10))
         lvls = self.font_small.render(f"Level {lvl.level_number}", True, (180, 180, 180))
@@ -979,17 +1147,20 @@ class GameEngine:
         sw, sh = self.screen.get_size()
         self._center(self.font_big.render("LEVEL COMPLETE", True, C.BITCOIN_ORANGE), sh // 2 - 90)
         assert self.current_level is not None and self.player is not None
-        cur = C.CURRENCY_NAME[self.player.permanent_tier]
-        self._center(self.font_med.render(f"Earned {self.current_level.coins_earned} {cur}", True, C.WHITE), sh // 2 - 30)
-        if self.pending_unlock is not None:
-            self._center(self.font_med.render(f"UNLOCKED: {C.CURRENCY_NAME[self.pending_unlock]}!", True, C.GOLD_YELLOW), sh // 2 + 10)
+        earned = self.current_level.energy_earned + C.LEVEL_COMPLETE_BONUS_COINS
+        self._center(self.font_med.render(
+            f"Earned {earned} Energy", True, C.WHITE), sh // 2 - 30)
+        nxt = self.player.next_unlock_tier()
+        if nxt is not None:
+            cost = self.player.next_unlock_cost()
+            self._center(self.font_small.render(
+                f"Wallet: {self.player.energy_current}/{cost} toward {C.CURRENCY_NAME[nxt]}",
+                True, (200, 200, 120)), sh // 2 + 12)
         else:
-            nxt = self.player.next_unlock_tier()
-            if nxt is not None:
-                self._center(self.font_small.render(
-                    f"{self.player.balance}/{self.player.next_unlock_cost()} {cur} toward {C.CURRENCY_NAME[nxt]}",
-                    True, (200, 200, 120)), sh // 2 + 12)
-        self._center(self.font_small.render("[Space] next level   [Esc] menu", True, (180, 180, 180)), sh // 2 + 70)
+            self._center(self.font_small.render(
+                "All currencies unlocked", True, (200, 200, 120)), sh // 2 + 12)
+        self._center(self.font_small.render(
+            "[Space] next level   [Esc] menu", True, (180, 180, 180)), sh // 2 + 70)
 
     def _draw_game_over(self) -> None:
         sw, sh = self.screen.get_size()

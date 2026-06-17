@@ -17,7 +17,7 @@ from cantillon_crush.player import Player
 
 
 def test_version() -> None:
-    assert __version__ == "0.5.0"
+    assert __version__ == "0.6.0"
 
 
 def test_tier_config_completeness() -> None:
@@ -25,16 +25,28 @@ def test_tier_config_completeness() -> None:
         assert tier in C.TIER_CONFIG
 
 
-def test_unlock_costs_in_previous_currency() -> None:
-    """Silver costs cowrie shells, Gold costs silver, etc."""
-    assert C.TIER_CONFIG[C.Tier.SILVER][1] == 45
-    assert C.TIER_CONFIG[C.Tier.GOLD][1] == 55
-    assert C.TIER_CONFIG[C.Tier.BITCOIN][1] == 65
-    assert C.TIER_CONFIG[C.Tier.SATOSHI_LASER][1] == 75
-    assert C.PREV_TIER[C.Tier.SILVER] == C.Tier.SEASHELLS
-    assert C.PREV_TIER[C.Tier.GOLD] == C.Tier.SILVER
-    assert C.PREV_TIER[C.Tier.BITCOIN] == C.Tier.GOLD
-    assert C.PREV_TIER[C.Tier.SATOSHI_LASER] == C.Tier.BITCOIN
+def test_tier_energy_costs_grindy() -> None:
+    """Tier unlocks now cost Energy, not the previous currency."""
+    assert C.TIER_ENERGY_COST[C.Tier.SEASHELLS] == 0
+    assert C.TIER_ENERGY_COST[C.Tier.SILVER] == 10_000
+    assert C.TIER_ENERGY_COST[C.Tier.GOLD] == 50_000
+    assert C.TIER_ENERGY_COST[C.Tier.BITCOIN] == 250_000
+    assert C.TIER_ENERGY_COST[C.Tier.SATOSHI_LASER] == 1_000_000
+
+
+def test_level_blocks_cover_all_levels() -> None:
+    """Every level 1..FINAL_LEVEL belongs to some tier's block."""
+    for n in range(1, C.FINAL_LEVEL + 1):
+        t = C.tier_for_level(n)
+        lo, hi = C.LEVEL_TIER_BLOCKS[t]
+        assert lo <= n <= hi
+
+
+def test_energy_per_kill_scales_geometrically() -> None:
+    """Higher levels pay more Energy per kill (geometric ×1.25)."""
+    assert C.energy_per_kill(1) == 1
+    assert C.energy_per_kill(5) >= 2
+    assert C.energy_per_kill(17) > C.energy_per_kill(10) > C.energy_per_kill(5)
 
 
 def test_tier_damage_curve() -> None:
@@ -74,54 +86,73 @@ def test_player_starts_at_seashells() -> None:
     p = Player()
     assert p.permanent_tier == C.Tier.SEASHELLS
     assert p.selected_tier == C.Tier.SEASHELLS
-    assert p.balance == 0
+    assert p.energy_current == 0
+    assert p.energy_lifetime == 0
     assert p.damage_per_shot == 1
     assert p.next_unlock_tier() == C.Tier.SILVER
-    assert p.next_unlock_cost() == 45
+    assert p.next_unlock_cost() == C.TIER_ENERGY_COST[C.Tier.SILVER]
 
 
 def test_earning_is_banked_at_level_end_not_mid_run() -> None:
     p = Player()
-    p.add_run_coins(45)
-    # Not unlocked mid-run
-    assert p.permanent_tier == C.Tier.SEASHELLS
-    tier, _skins = p.bank_run()
-    assert tier == C.Tier.SILVER
-    assert p.permanent_tier == C.Tier.SILVER
-    assert p.balance == 0  # spent on the unlock
+    p.add_run_energy(500)
+    # Wallet does NOT update mid-run.
+    assert p.energy_current == 0
+    p.bank_run()
+    assert p.energy_current == 500
+    assert p.energy_lifetime == 500
 
 
 def test_completion_bonus_counts() -> None:
     p = Player()
-    p.add_run_coins(40)
-    tier, _skins = p.bank_run(bonus=5)  # 45 total == silver cost
-    assert tier == C.Tier.SILVER
+    p.add_run_energy(40)
+    p.bank_run(bonus=5)
+    assert p.energy_current == 45
+    assert p.energy_lifetime == 45
 
 
-def test_sequential_unlocks_one_per_level() -> None:
-    """Each level banks once; you can unlock at most one tier per level."""
+def test_unlocking_a_tier_spends_wallet_and_opens_levels() -> None:
+    """Unlocking is an explicit spend; it also unlocks the tier's level block."""
     p = Player()
-    # Earn way more than silver cost in one run
-    p.add_run_coins(1000)
-    first, _ = p.bank_run()
-    assert first == C.Tier.SILVER
+    p.add_run_energy(C.TIER_ENERGY_COST[C.Tier.SILVER])
+    p.bank_run()
+    assert p.can_unlock_next_tier()
+    unlocked = p.unlock_next_tier()
+    assert unlocked == C.Tier.SILVER
     assert p.permanent_tier == C.Tier.SILVER
-    assert p.balance == 0  # excess not carried across currencies
-    # Next run earns silver toward gold
-    p.add_run_coins(55)
-    second, _ = p.bank_run()
-    assert second == C.Tier.GOLD
+    assert p.energy_current == 0
+    # Levels in Silver's block are now available.
+    lo, hi = C.LEVEL_TIER_BLOCKS[C.Tier.SILVER]
+    assert C.highest_unlocked_level(C.Tier.SILVER) == hi
 
 
-def test_earning_currency_is_latest_unlocked_regardless_of_equipped() -> None:
+def test_cannot_unlock_without_enough_energy() -> None:
     p = Player()
-    p.add_run_coins(45)
-    p.bank_run()  # now Silver unlocked & earning
-    assert p.permanent_tier == C.Tier.SILVER
-    # Downgrade equipped to seashells for a challenge
-    p.selected_tier = C.Tier.SEASHELLS
-    assert p.damage_per_shot == 1  # weaker
-    # Still earns silver toward gold
+    p.add_run_energy(C.TIER_ENERGY_COST[C.Tier.SILVER] - 1)
+    p.bank_run()
+    assert not p.can_unlock_next_tier()
+    assert p.unlock_next_tier() is None
+    assert p.permanent_tier == C.Tier.SEASHELLS
+
+
+def test_lifetime_energy_is_monotonic() -> None:
+    """Lifetime Energy never decreases, even when the wallet is spent down."""
+    p = Player()
+    p.add_run_energy(C.TIER_ENERGY_COST[C.Tier.SILVER] + 100)
+    p.bank_run()
+    lifetime_before = p.energy_lifetime
+    p.unlock_next_tier()
+    assert p.energy_lifetime == lifetime_before
+    assert p.energy_current == 100
+
+
+def test_earning_currency_is_independent_of_equipped() -> None:
+    p = Player()
+    p.add_run_energy(C.TIER_ENERGY_COST[C.Tier.SILVER])
+    p.bank_run()
+    p.unlock_next_tier()
+    p.selected_tier = C.Tier.SEASHELLS    # downgrade for challenge
+    assert p.damage_per_shot == 1
     assert p.next_unlock_tier() == C.Tier.GOLD
 
 
@@ -130,16 +161,21 @@ def test_max_tier_has_no_next_unlock() -> None:
     p.permanent_tier = C.Tier.SATOSHI_LASER
     assert p.next_unlock_tier() is None
     assert p.next_unlock_cost() is None
-    tier, _skins = p.bank_run(100)
-    assert tier is None
+    p.add_run_energy(100)
+    p.bank_run()
+    assert p.energy_current == 100  # still earns Energy at max tier
 
 
-def test_energy_accumulates_and_unlocks_skins() -> None:
+def test_skin_buying_is_explicit() -> None:
     p = Player()
-    p.add_run_coins(30)
-    tier, skins = p.bank_run()
-    assert p.energy_total == 30
-    assert "pirate" in skins  # pirate costs 25
+    p.add_run_energy(C.SKIN_COST["pirate"] + 10)
+    p.bank_run()
+    assert p.can_buy_skin("pirate")
+    assert p.buy_skin("pirate")
+    assert "pirate" in p.owned_skins
+    assert p.energy_current == 10
+    # Mewtwo gated on owning all others.
+    assert not p.can_buy_skin(C.MEWTWO_KEY)
 
 
 def test_mewtwo_requires_all_others() -> None:
@@ -257,18 +293,93 @@ def test_select_locked_tier_rejected(tmp_path, monkeypatch) -> None:
         p.select_tier(C.Tier.BITCOIN)
 
 
+# ─────────────────────────────────────────────────────────────────────────────
+# Milestones (Stink'n) + Jekyll Island secret level
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+def test_milestones_have_strain_per_card() -> None:
+    """Every milestone references a real Stink'n strain (or the Lambo)."""
+    valid = set(C.STINKN_STRAIN_KEYS) | {"orange_lambo"}
+    for _k, _t, _d, strain, _kind, _thr in C.MILESTONES:
+        assert strain in valid, strain
+
+
+def test_secret_level_constants() -> None:
+    assert C.SECRET_LEVEL_NUMBER == 99
+    assert len(C.SECRET_LEVEL_BANKERS) == 3
+    assert C.SECRET_POWERUP_PROBABILITY_MULT > 1
+    assert C.SECRET_QUANTUM_PROBABILITY_MULT > 1
+
+
+def test_triple_crown_requires_all_three() -> None:
+    from cantillon_crush.milestones import MilestoneState, triple_crown_met
+    st = MilestoneState(
+        permanent_tier=C.Tier.SATOSHI_LASER,
+        owned_skins=frozenset(C.SKIN_KEYS),
+        energy_lifetime=10_000_000,
+        highest_level_completed=C.FINAL_LEVEL,
+    )
+    assert triple_crown_met(st)
+    # Drop one tier -> not met
+    st_no_ammo = MilestoneState(
+        permanent_tier=C.Tier.BITCOIN,
+        owned_skins=frozenset(C.SKIN_KEYS),
+        energy_lifetime=10_000_000,
+        highest_level_completed=C.FINAL_LEVEL,
+    )
+    assert not triple_crown_met(st_no_ammo)
+
+
+def test_jekyll_survivor_only_after_secret_completed() -> None:
+    from cantillon_crush.milestones import MilestoneState, met_milestones
+    base = MilestoneState(
+        permanent_tier=C.Tier.SATOSHI_LASER,
+        owned_skins=frozenset(C.SKIN_KEYS),
+        energy_lifetime=10_000_000,
+        highest_level_completed=C.FINAL_LEVEL,
+        secret_completed=False,
+    )
+    assert "jekyll_survivor" not in met_milestones(base)
+    won = MilestoneState(**{**base.__dict__, "secret_completed": True})
+    assert "jekyll_survivor" in met_milestones(won)
+
+
+def test_capstone_requires_all_others() -> None:
+    from cantillon_crush.milestones import (
+        MilestoneState, met_milestones, MILESTONE_NON_CAPSTONE_KEYS,
+    )
+    st = MilestoneState(
+        permanent_tier=C.Tier.SATOSHI_LASER,
+        owned_skins=frozenset(C.SKIN_KEYS),
+        energy_lifetime=10_000_000,
+        highest_level_completed=C.FINAL_LEVEL,
+        secret_completed=True,
+    )
+    met = met_milestones(st)
+    for k in MILESTONE_NON_CAPSTONE_KEYS:
+        assert k in met
+    assert "all_done" in met
+
+
 def test_profile_backward_compat_old_fields(tmp_path, monkeypatch) -> None:
-    """Old profile JSON with points_lifetime and no balance still loads."""
+    """Old profile JSON (balance + energy_total) migrates into the new wallet."""
     monkeypatch.chdir(tmp_path)
     from cantillon_crush.profile import Profile, _profiles_dir
     _profiles_dir().mkdir(parents=True, exist_ok=True)
     old = {
         "username": "legacy", "password_hash": "deadbeef$cafef00d",
         "permanent_tier": "gold", "points_lifetime": 9999,
+        "balance": 7, "energy_total": 4200, "selected_skin": "pirate",
         "highest_level_completed": 7, "run_history": [], "settings": {},
     }
     (_profiles_dir() / "legacy.json").write_text(json.dumps(old))
     p = Profile.load("legacy")
-    assert p.balance == 0
     assert p.selected_tier == "gold"
+    assert p.permanent_tier == "gold"
+    assert p.energy_current == 4200
+    assert p.energy_lifetime == 4200
+    assert p.selected_skin == "pirate"
+    assert p.owned_skins == []
+    assert p.milestones_met == []
     assert not hasattr(p, "points_lifetime")

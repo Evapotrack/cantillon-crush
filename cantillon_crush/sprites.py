@@ -698,49 +698,70 @@ def _orange_lambo_sprite(size: int) -> pygame.Surface:
     body = C.BITCOIN_ORANGE
     body_dk = (200, 110, 10)
     ink = C.STINKN_INK
+    gold = C.GOLD_YELLOW
+    gold_dk = (190, 150, 20)
     # Ground shadow
-    pygame.draw.ellipse(surf, (0, 0, 0, 90), (f(0.06), f(0.80), f(0.88), f(0.10)))
-    # Classic Countach wedge silhouette — long, low, sharp angles. Nose at right.
+    pygame.draw.ellipse(surf, (0, 0, 0, 90), (f(0.04), f(0.82), f(0.92), f(0.08)))
+    # Classic Countach wedge — extra-long nose (rear-mid-engine proportions push
+    # the cabin back toward the rear axle), very low slung, sharp angles.
+    # Nose at the right; rear at the left.
     body_pts = [
-        (f(0.06), f(0.72)),  # rear bumper
-        (f(0.10), f(0.56)),  # rear deck
-        (f(0.32), f(0.50)),  # roof rear
-        (f(0.46), f(0.42)),  # roof peak
-        (f(0.66), f(0.42)),  # roof front
-        (f(0.78), f(0.56)),  # hood line
-        (f(0.94), f(0.66)),  # nose tip
-        (f(0.94), f(0.78)),  # front bumper
-        (f(0.06), f(0.78)),  # back along the bottom
+        (f(0.04), f(0.72)),  # rear bumper
+        (f(0.06), f(0.62)),  # rear deck
+        (f(0.20), f(0.58)),  # roof rear
+        (f(0.30), f(0.50)),  # roof peak (cabin pushed back)
+        (f(0.50), f(0.50)),  # roof front
+        (f(0.58), f(0.60)),  # cowl
+        (f(0.96), f(0.68)),  # long sloping nose
+        (f(0.98), f(0.76)),  # nose tip
+        (f(0.04), f(0.76)),  # back along the bottom
     ]
     pygame.draw.polygon(surf, body, body_pts)
     # Lower rocker panel shading
     pygame.draw.polygon(surf, body_dk, [
-        (f(0.06), f(0.72)), (f(0.94), f(0.72)),
-        (f(0.94), f(0.78)), (f(0.06), f(0.78))])
-    # Slanted windshield (single sharp wedge — the Countach trademark).
-    pygame.draw.polygon(surf, (110, 200, 230), [
-        (f(0.48), f(0.46)), (f(0.66), f(0.46)),
-        (f(0.74), f(0.58)), (f(0.54), f(0.58))])
-    # Side window — long trapezoid.
-    pygame.draw.polygon(surf, (70, 150, 190), [
-        (f(0.34), f(0.54)), (f(0.48), f(0.46)),
-        (f(0.54), f(0.58)), (f(0.34), f(0.58))])
+        (f(0.04), f(0.72)), (f(0.98), f(0.72)),
+        (f(0.98), f(0.76)), (f(0.04), f(0.76))])
+    # Trapezoidal windshield (single sharp wedge).
+    pygame.draw.polygon(surf, C.WHITE, [
+        (f(0.31), f(0.52)), (f(0.49), f(0.52)),
+        (f(0.55), f(0.60)), (f(0.36), f(0.60))])
+    pygame.draw.polygon(surf, (180, 220, 240), [
+        (f(0.33), f(0.54)), (f(0.48), f(0.54)),
+        (f(0.53), f(0.60)), (f(0.37), f(0.60))])
+    # Side window — long, slim.
+    pygame.draw.polygon(surf, (60, 140, 180), [
+        (f(0.21), f(0.58)), (f(0.31), f(0.52)),
+        (f(0.36), f(0.60)), (f(0.21), f(0.62))])
     # Scissor-door cut line (the iconic detail).
-    pygame.draw.line(surf, ink, (f(0.48), f(0.58)), (f(0.30), f(0.78)), 1)
-    pygame.draw.line(surf, ink, (f(0.48), f(0.58)), (f(0.48), f(0.72)), 1)
-    # Rear air intake louvers
-    for lx in (f(0.18), f(0.22), f(0.26)):
-        pygame.draw.line(surf, ink, (lx, f(0.58)), (lx, f(0.66)), 1)
-    # Headlights (pop-up wedge style)
-    pygame.draw.rect(surf, (255, 240, 200), (f(0.84), f(0.60), f(0.06), f(0.03)))
-    # Tail light
-    pygame.draw.rect(surf, (220, 40, 40), (f(0.08), f(0.62), f(0.05), f(0.05)))
-    # Wide low wheels with arches
-    for wx in (f(0.22), f(0.74)):
-        pygame.draw.circle(surf, ink, (wx, f(0.80)), f(0.10))
-        pygame.draw.circle(surf, (170, 170, 170), (wx, f(0.80)), f(0.06))
-        pygame.draw.circle(surf, ink, (wx, f(0.80)), f(0.02))
-    # Outline last
+    pygame.draw.line(surf, ink, (f(0.32), f(0.60)), (f(0.20), f(0.76)), 1)
+    pygame.draw.line(surf, ink, (f(0.32), f(0.60)), (f(0.32), f(0.72)), 1)
+    # Side intake just ahead of the rear wheel (Countach signature).
+    pygame.draw.polygon(surf, ink, [
+        (f(0.10), f(0.66)), (f(0.20), f(0.64)),
+        (f(0.20), f(0.70)), (f(0.10), f(0.70))])
+    # Rear engine-cover louvers
+    for lx in (f(0.08), f(0.11), f(0.14), f(0.17)):
+        pygame.draw.line(surf, ink, (lx, f(0.60)), (lx, f(0.66)), 1)
+    # White pop-up headlights at the front, two stacked rectangles.
+    pygame.draw.rect(surf, C.WHITE, (f(0.88), f(0.64), f(0.07), f(0.025)))
+    pygame.draw.rect(surf, C.WHITE, (f(0.88), f(0.67), f(0.07), f(0.025)))
+    pygame.draw.rect(surf, (255, 255, 220), (f(0.93), f(0.64), f(0.02), f(0.055)))  # hot edge
+    # Slim red tail light
+    pygame.draw.rect(surf, (220, 40, 40), (f(0.05), f(0.62), f(0.05), f(0.03)))
+    # Wide low wheels with GOLD rims.
+    for wx in (f(0.20), f(0.80)):
+        pygame.draw.circle(surf, ink, (wx, f(0.78)), f(0.10))
+        pygame.draw.circle(surf, gold_dk, (wx, f(0.78)), f(0.075))
+        pygame.draw.circle(surf, gold, (wx, f(0.78)), f(0.06))
+        # Five-spoke rim detail
+        import math as _m
+        for spoke in range(5):
+            a = _m.radians(spoke * 72)
+            ex = int(wx + f(0.055) * _m.cos(a))
+            ey = int(f(0.78) + f(0.055) * _m.sin(a))
+            pygame.draw.line(surf, gold_dk, (wx, f(0.78)), (ex, ey), 1)
+        pygame.draw.circle(surf, ink, (wx, f(0.78)), f(0.018))
+    # Outline last so the wedge silhouette stays sharp.
     pygame.draw.polygon(surf, ink, body_pts, 2)
 
     _SPRITE_CACHE[cache_key] = surf
@@ -829,6 +850,70 @@ def candle_sprite(strain_key: str, size: int = 64) -> pygame.Surface:
     pygame.draw.rect(surf, ink, jar, max(1, f(0.018)), border_radius=f(0.10))
 
     _SPRITE_CACHE[cache_key] = surf
+    return surf
+
+
+def binary_rain_layer(width: int, height: int, elapsed: float,
+                      unlocked: bool = False) -> pygame.Surface:
+    """A Matrix-style blinking-binary background for the secret-level card.
+
+    Drawn per-frame (no caching) so the blink reads as live animation. Dim
+    green while the milestone is locked (scrambled / encrypted feel); bright
+    green once unlocked (decrypted). Stable per-column glyph stream seeded by
+    column index so adjacent frames stay coherent.
+    """
+    import random as _r
+
+    surf = _new_surface(width, height)
+    # Dark panel background.
+    pygame.draw.rect(surf, (6, 10, 6), (0, 0, width, height))
+
+    try:
+        font = pygame.font.SysFont("Courier,Menlo,Monaco,Consolas", 14, bold=True)
+    except Exception:
+        font = pygame.font.SysFont(None, 16, bold=True)
+    glyph_w, glyph_h = 10, 14
+
+    dim = (0, 110, 40) if unlocked else (0, 70, 30)
+    bright = (110, 255, 130) if unlocked else (70, 200, 90)
+    head = (220, 255, 220) if unlocked else (180, 230, 180)
+
+    n_cols = max(1, width // glyph_w)
+    for c in range(n_cols):
+        # Deterministic per-column stream so the rain looks consistent across
+        # frames, but each column has its own phase + drop speed.
+        col_seed = c * 9973
+        rng = _r.Random(col_seed)
+        speed = 35 + rng.random() * 70             # px/sec downward
+        phase = rng.random() * 4.0                  # column phase offset (s)
+        head_y = ((elapsed + phase) * speed) % (height + 80) - 40
+        trail = 8 + rng.randint(0, 6)
+        # Blink: every column flickers slightly out of phase.
+        blink_on = ((elapsed * 6 + phase * 3) % 1.0) > 0.18
+
+        x = c * glyph_w
+        for k in range(trail):
+            y = int(head_y - k * glyph_h)
+            if y < -glyph_h or y > height:
+                continue
+            # Glyph per (col, row) cycles every ~0.4s.
+            tick = int((elapsed + phase + k * 0.05) * 2.5)
+            bit = "1" if ((col_seed ^ (y * 31) ^ tick) & 1) else "0"
+            if k == 0 and blink_on:
+                color = head
+            elif k < 3:
+                color = bright
+            else:
+                # Fade tail
+                t = 1.0 - (k / trail)
+                color = (
+                    int(dim[0] + (bright[0] - dim[0]) * t),
+                    int(dim[1] + (bright[1] - dim[1]) * t),
+                    int(dim[2] + (bright[2] - dim[2]) * t),
+                )
+            g = font.render(bit, True, color)
+            surf.blit(g, (x, y))
+
     return surf
 
 
