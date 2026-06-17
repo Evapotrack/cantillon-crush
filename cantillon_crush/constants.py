@@ -213,8 +213,9 @@ LASER_BLOCK_SPAWN_FLOOR = 0.14
 LASER_BLOCK_COUNT_MULT = 1.80
 LASER_BLOCK_BANKER_MULT = 1.40
 LASER_BLOCK_LASER_PIERCE = 1   # no multi-hit in the Laser block
-LASER_BLOCK_LIVES = 2
-LASER_BLOCK_INVULN = 0.8
+# v0.13.45: standard lives dropped to 2, so the laser block goes to 1.
+LASER_BLOCK_LIVES = 1
+LASER_BLOCK_INVULN = 0.6
 LASER_BLOCK_ENEMY_SPEED_MULT = 1.40  # 40% faster enemies
 LASER_BLOCK_SPARK_DAMAGE_MULT = 0.5  # attachments deal half damage
 LASER_BLOCK_LEVELS = range(15, 18)  # L15, L16, L17
@@ -514,8 +515,10 @@ QUANTUM_PAUSE_SECONDS = 3.0      # banker stops firing this long
 
 PLAYER_SPEED = 480               # pixels/sec
 PLAYER_SHOOT_COOLDOWN = 0.2      # seconds between shots (non-laser tiers)
-PLAYER_START_LIVES = 3
-PLAYER_INVULN_AFTER_HIT = 1.5    # seconds of invincibility after hit
+# v0.13.45: lives 3 -> 2 and invuln 1.5s -> 1.0s. The "tankiness" was
+# carrying players through enemy buffs — mistakes now actually punish.
+PLAYER_START_LIVES = 2
+PLAYER_INVULN_AFTER_HIT = 1.0
 
 # Global difficulty multiplier applied across the board (banker speed +
 # fire rate, enemy spawn rate). Tuned 2026-06-17:
@@ -526,8 +529,9 @@ PLAYER_INVULN_AFTER_HIT = 1.5    # seconds of invincibility after hit
 #             field on L17 with Bitcoin+Pirate Sword, so endgame still soft.
 #   v0.13.43: +4% more (cumulative 1.25) — new-profile L1/L2 testing
 #             still felt too soft per user playthrough on player3.
+#   v0.13.45: +12% more (cumulative 1.40) — L4/L5 still soft on Cowrie.
 # Knob it down for easier, up for harder; affects every level proportionally.
-GLOBAL_DIFFICULTY_MULT = 1.25
+GLOBAL_DIFFICULTY_MULT = 1.40
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Enemies (3 types per design spec)
