@@ -190,7 +190,9 @@ KARDASHEV_LEVEL_ENEMY_HP_MULT = 2.5
 # face enemies tuned to take 2+ hits on the typical chaff target.
 #   L1-L5: 1.00x   L11: ~1.48x   L17: ~1.96x
 STANDARD_HP_GROWTH_START_LEVEL = 5
-STANDARD_HP_GROWTH_PER_LEVEL = 0.08
+# v0.13.29: bumped 0.08 -> 0.09/level. L15-L17 still slightly too soft on
+# Bitcoin ammo + max attachment.
+STANDARD_HP_GROWTH_PER_LEVEL = 0.09
 
 
 def standard_level_hp_mult(level_number: int) -> float:
@@ -387,22 +389,23 @@ MILESTONE_KEYS = [k for k, *_ in MILESTONES]
 # Attachment costs doubled 2026-06-17 (v0.13.1) to match the longer levels —
 # unlock pace stays similar (~10-20 runs each) while runs carry more weight.
 ATTACHMENTS = [
+    # v0.13.29 across-the-board emit-rate cut (Cannabis 18->12, Halo 14->9,
+    # Pirate stays at 7 from v0.13.28). Per-spark damage mults restored to
+    # the original progressive ladder (0.50 / 0.75 / 1.00) so the price
+    # tiers actually map to a real DPS ladder again. Net effect: attachments
+    # now contribute ~60-70 spark-DPS at Laser instead of 90-105.
     ("cannabis_leaves",
      "Cannabis Leaves",
-     3_000, 0.50, 18.0, 0.55, 220, (110, 200, 90),
+     3_000, 0.50, 12.0, 0.55, 220, (110, 200, 90),
      "Radiate small cannabis-leaf sparks. Half-damage attachment, entry tier."),
     ("halo_sword",
      "Halo Energy Sword",
-     15_000, 0.75, 14.0, 0.65, 260, (130, 220, 255),
+     15_000, 0.75, 9.0, 0.65, 260, (130, 220, 255),
      "Radiate cyan energy-sword shards. Three-quarter-damage mid tier."),
     ("pirate_sword",
      "Pirate Sword",
-     # v0.13.28: damage mult 1.00 -> 0.75 and emit rate 10 -> 7. Pairing
-     # this with Bitcoin/Laser ammo was trivializing mid-game levels via
-     # ~50 spark-DPS on top of the main shot. Still the top attachment;
-     # just no longer a "delete the screen" button.
-     50_000, 0.75, 7.0, 0.75, 300, (255, 170, 60),
-     "Radiate flaming cutlass sparks. Three-quarter-damage top tier."),
+     50_000, 1.00, 7.0, 0.75, 300, (255, 170, 60),
+     "Radiate flaming cutlass sparks. Full-damage top tier."),
 ]
 ATTACHMENT_KEYS = [k for k, *_ in ATTACHMENTS]
 ATTACHMENT_NAME = {k: n for k, n, *_ in ATTACHMENTS}
