@@ -618,7 +618,15 @@ class GameEngine:
             return True
 
         if s == GameState.GAME_OVER:
-            if key in (KEY_FIRE, KEY_ESCAPE):
+            # [Space] retries the same level (v0.13.57). Falls back to
+            # menu if there's no level on file (defensive — shouldn't
+            # happen since current_level is only cleared by start_level).
+            if key == KEY_FIRE:
+                if self.current_level is not None:
+                    self.start_level(self.current_level.level_number)
+                else:
+                    self._to(GameState.MAIN_MENU)
+            elif key == KEY_ESCAPE:
                 self._to(GameState.MAIN_MENU)
             return True
 
@@ -1593,7 +1601,10 @@ class GameEngine:
         # ─── 4x3 grid of 12 main skins ────────────────────────────────
         cols = 4
         rows = 3
-        card_w, card_h = 170, 130
+        # Card heights bumped 130 -> 148 to give the sprite -> name gap
+        # real breathing room (was only 5px between sprite bottom and name
+        # top, which looked crowded with the bold name font).
+        card_w, card_h = 170, 148
         gap = 14
         grid_w = cols * card_w + (cols - 1) * gap
         start_x = (sw - grid_w) // 2
@@ -1735,7 +1746,9 @@ class GameEngine:
             self.screen.blit(st, (tx, y + 52))
             return
 
-        # Main grid card layout: sprite top-half, name + state bottom-half.
+        # Main grid card layout (148px tall): sprite top, name middle,
+        # state bottom — gaps re-balanced to ~14px between each row so
+        # nothing reads as crowded.
         spr_size = 56
         spr = pygame.transform.scale(sprites.skin_sprite(key), (spr_size, spr_size))
         if not is_unlocked:
@@ -1751,7 +1764,7 @@ class GameEngine:
             scale = (w - 12) / nm.get_width()
             nm = pygame.transform.scale(
                 nm, (int(nm.get_width() * scale), int(nm.get_height() * scale)))
-        self.screen.blit(nm, nm.get_rect(center=(ccx, y + 82)))
+        self.screen.blit(nm, nm.get_rect(center=(ccx, y + 92)))
 
         # State line.
         if is_equipped:
@@ -1764,7 +1777,7 @@ class GameEngine:
             state_text = f"{cost} Energy"
             state_color = (220, 180, 100)
         st = self.font_small.render(state_text, True, state_color)
-        self.screen.blit(st, st.get_rect(center=(ccx, y + 108)))
+        self.screen.blit(st, st.get_rect(center=(ccx, y + 124)))
 
     def _draw_attachment_select(self) -> None:
         """3 attachment cards — same Currency-screen pattern: uniform cards,
@@ -2112,7 +2125,10 @@ class GameEngine:
             surf = self.font_med.render(label, True, color)
             self.screen.blit(surf, surf.get_rect(
                 midleft=(sw // 2 - row_w // 2 + 64, y)))
-            y += 48
+            # Row spacing 48 -> 54 so the 44px-tall orange cursor box has
+            # 10px clearance to the next row instead of 4px (was too tight
+            # with bold font_med rendering).
+            y += 54
         if start + visible < len(levels_desc):
             self._center(self.font_small.render("v older", True, (140, 140, 140)), y + 4)
 
@@ -2454,5 +2470,36 @@ class GameEngine:
 
     def _draw_game_over(self) -> None:
         sw, sh = self.screen.get_size()
-        self._center(self.font_big.render("GAME OVER", True, (220, 60, 60)), sh // 2 - 40)
-        self._center(self.font_small.render("[Space] back to menu", True, (180, 180, 180)), sh // 2 + 40)
+        lvl = self.current_level
+        self._center(self.font_big.render("GAME OVER", True, (220, 60, 60)),
+                     sh // 2 - 160)
+
+        # Which level failed + theme.
+        if lvl is not None:
+            if lvl.is_secret:
+                failed_label = "Secret level failed"
+                theme = C.SECRET_LEVEL_NAME
+            else:
+                failed_label = f"Level {lvl.level_number} failed"
+                theme = lvl.theme_name
+            self._center(self.font_med.render(
+                failed_label, True, C.GOLD_YELLOW), sh // 2 - 88)
+            if theme:
+                self._center(self.font_small.render(
+                    theme, True, C.WHITE), sh // 2 - 48)
+            # Partial earnings (the run banks 0 on death, but showing what
+            # would have been earned acknowledges effort).
+            self._center(self.font_small.render(
+                f"Earned this run: {lvl.energy_earned} Energy (forfeit)",
+                True, (180, 180, 180)), sh // 2 - 10)
+            self._center(self.font_small.render(
+                f"Wallet: {self.player.energy_current} Energy",
+                True, (200, 200, 120)), sh // 2 + 20)
+
+        # Action prompts — Retry highlighted as primary action.
+        self._center(self.font_med.render(
+            "[Space] RETRY LEVEL",
+            True, C.BITCOIN_ORANGE), sh // 2 + 80)
+        self._center(self.font_small.render(
+            "[Esc] Main menu",
+            True, (180, 180, 180)), sh // 2 + 120)
