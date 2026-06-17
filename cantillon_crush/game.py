@@ -965,10 +965,15 @@ class GameEngine:
         self._handle_spark_collisions()
         self._handle_player_enemy_collisions()
 
-        if lvl.enemies_remaining_to_spawn == 0 and not lvl.enemies:
-            self._complete_level()
+        # Death-on-the-final-frame race: if the player's last life and the
+        # last enemy both die on the same tick, the level-complete branch
+        # used to fire first and bump highest_level_completed before the
+        # game-over branch overrode the state. Check death first so a loss
+        # never silently counts as a win (v0.13.18).
         if self.player.lives <= 0:
             self._game_over()
+        elif lvl.enemies_remaining_to_spawn == 0 and not lvl.enemies:
+            self._complete_level()
 
     def _apply_secret_hp_scaling(self, lvl: Level, enemy) -> None:
         """Apply per-level HP multipliers for hard levels (Kardashev L18

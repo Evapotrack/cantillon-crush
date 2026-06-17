@@ -17,7 +17,7 @@ from cantillon_crush.player import Player
 
 
 def test_version() -> None:
-    assert __version__ == "0.13.17"
+    assert __version__ == "0.13.18"
 
 
 def test_tier_config_completeness() -> None:
@@ -417,6 +417,34 @@ def test_triple_crown_requires_all_skins_levels_ammo() -> None:
     no_att = MilestoneState(**{**full.__dict__,
                                 "owned_attachments": frozenset()})
     assert triple_crown_met(no_att)
+
+
+def test_death_on_final_frame_does_not_unlock_next_level(monkeypatch, tmp_path) -> None:
+    """Regression for v0.13.18: a player whose last life expires on the same
+    tick the last enemy clears must see GAME OVER, not LEVEL COMPLETE — and
+    must not have highest_level_completed bumped."""
+    import os
+    os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
+    os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
+    import pygame
+    pygame.init()
+    pygame.display.set_mode((100, 100))
+    from cantillon_crush.game import GameEngine, GameState
+    from cantillon_crush.profile import Profile
+
+    monkeypatch.setenv("CANTILLON_CRUSH_PROFILES_DIR", str(tmp_path))
+    screen = pygame.display.set_mode((C.BASE_WIDTH, C.BASE_HEIGHT))
+    ge = GameEngine(screen)
+    ge.profile = Profile(username="freshie", password_hash="hash$salt")
+    ge._init_player_from_profile()
+    ge.start_level(1)
+    # Force the both-conditions-fire race.
+    ge.current_level.enemies = []
+    ge.current_level.enemies_remaining_to_spawn = 0
+    ge.player.lives = 0
+    ge._update_level(1 / 60.0)
+    assert ge.state == GameState.GAME_OVER
+    assert ge.profile.highest_level_completed == 0
 
 
 def test_secret_skin_lookup_in_all_skin_name() -> None:
