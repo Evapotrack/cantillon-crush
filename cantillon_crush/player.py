@@ -102,6 +102,10 @@ class Player:
     invuln_time: float = 0.0
     move_left: bool = False
     move_right: bool = False
+    # Per-level overrides set by start_level so the Laser block (L15-L17)
+    # can clamp pierce + invuln below their defaults.
+    max_laser_pierce: int = field(default_factory=lambda: C.LASER_PIERCE_MAX)
+    invuln_after_hit: float = field(default_factory=lambda: C.PLAYER_INVULN_AFTER_HIT)
 
     # ─── Tier / economy queries ──────────────────────────────────────────
 
@@ -238,7 +242,7 @@ class Player:
             self.powerup_shots_remaining -= 1
         else:
             tier = self.selected_tier
-            pierces = C.LASER_PIERCE_MAX if tier == C.Tier.SATOSHI_LASER else 1
+            pierces = self.max_laser_pierce if tier == C.Tier.SATOSHI_LASER else 1
             proj = Projectile(x=self.x, y=self.y - 20, tier=tier,
                               pierces_remaining=pierces,
                               attachment=self.attachment)
@@ -248,7 +252,7 @@ class Player:
         if self.is_invulnerable:
             return True
         self.lives -= 1
-        self.invuln_time = C.PLAYER_INVULN_AFTER_HIT
+        self.invuln_time = self.invuln_after_hit
         # Damage cancels the orange-laser power-up immediately (user request
         # 2026-06-17 v0.13.4) — the power-up is a treat, not a damage shield.
         if self.powerup_active:

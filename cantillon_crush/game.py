@@ -361,7 +361,16 @@ class GameEngine:
         self.player.y = C.BASE_HEIGHT - 60
         self.player.run_energy = 0
         self.player.move_left = self.player.move_right = False
-        self.player.lives = C.PLAYER_START_LIVES
+        # Laser-block (L15-L17) clamps pierce + lives + invuln so mistakes
+        # actually punish and one Laser shot can't sweep the screen.
+        if level_number in C.LASER_BLOCK_LEVELS:
+            self.player.lives = C.LASER_BLOCK_LIVES
+            self.player.max_laser_pierce = C.LASER_BLOCK_LASER_PIERCE
+            self.player.invuln_after_hit = C.LASER_BLOCK_INVULN
+        else:
+            self.player.lives = C.PLAYER_START_LIVES
+            self.player.max_laser_pierce = C.LASER_PIERCE_MAX
+            self.player.invuln_after_hit = C.PLAYER_INVULN_AFTER_HIT
         self._level_elapsed = 0.0
         self.player.powerup_active = False
         self._save_profile()  # auto-save when a level is selected/started

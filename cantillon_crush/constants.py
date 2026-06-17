@@ -202,17 +202,18 @@ STANDARD_HP_GROWTH_PER_LEVEL = 0.09
 #   * a tighter spawn-interval floor (0.28s vs the 0.40s used elsewhere)
 #     since the standard formula was capping out at 0.40s by L14 and the
 #     screen never got dense enough to overwhelm Bitcoin+Pirate
-# v0.13.32: v0.13.30 numbers were math-checkable as too soft for
-# Laser+Pirate (~120 DPS clears 9 HP in 0.075s vs 0.22s spawn). Pushed
-# every knob: HP up 1.45→2.0 (L17 hyperinflation 12→17 HP, hard 2-shot
-# even at Laser), spawn floor 0.22→0.18s, density mult 1.30→1.55.
+# v0.13.33: numbers-only buffs weren't landing because Laser pierce-5 +
+# Pirate sparks let one Laser shot hit 5 enemies = effective ~250 DPS in
+# a tight line. The fix isn't more HP — it's reducing the player's
+# clear-everything sweep. Cut Laser pierce, lives, and invuln in the
+# Laser block so mistakes punish hard.
 LASER_BLOCK_HP_BONUS_MULT = 2.0
-LASER_BLOCK_SPAWN_FLOOR = 0.18
-LASER_BLOCK_COUNT_MULT = 1.55      # +55% enemies in the Laser block
-# Faster banker fire rate on top of the standard level mult — at L17 the
-# banker already runs at 2.93x; this stacks to ~3.8x. Net effect: enemies
-# arrive in tighter bursts that the player can't outpace by camping.
-LASER_BLOCK_BANKER_MULT = 1.30
+LASER_BLOCK_SPAWN_FLOOR = 0.14
+LASER_BLOCK_COUNT_MULT = 1.80
+LASER_BLOCK_BANKER_MULT = 1.40
+LASER_BLOCK_LASER_PIERCE = 2   # Laser pierces only 2 enemies (vs 5 elsewhere)
+LASER_BLOCK_LIVES = 2          # 2 lives instead of 3
+LASER_BLOCK_INVULN = 0.8       # 0.8s instead of 1.5s after a hit
 LASER_BLOCK_LEVELS = range(15, 18)  # L15, L16, L17
 
 
