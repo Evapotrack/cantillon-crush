@@ -1931,18 +1931,10 @@ class GameEngine:
         heart = sprites.heart_sprite()
         for i in range(self.player.lives):
             self.screen.blit(heart, (10 + i * 22, 10))
-        # Energy this run + wallet, with a clear "have / need" framing.
-        nxt = self.player.next_unlock_tier()
+        # Energy total only — levels unlock by completion now, so the
+        # "tier ready" hint during gameplay was noise (v0.13.9).
         wallet_plus_run = self.player.energy_current + self.player.run_energy
-        if nxt is not None:
-            cost = self.player.next_unlock_cost()
-            cur_name = C.CURRENCY_NAME[nxt]
-            if wallet_plus_run >= cost:
-                prog = f"Energy: {wallet_plus_run}  |  {cur_name} ready"
-            else:
-                prog = f"Energy: {wallet_plus_run}  |  need {cost - wallet_plus_run} more for {cur_name}"
-        else:
-            prog = f"Energy: {wallet_plus_run}  |  max tier"
+        prog = f"Energy: {wallet_plus_run}"
         ps = self.font_small.render(prog, True, C.GOLD_YELLOW)
         self.screen.blit(ps, (sw // 2 - ps.get_width() // 2, 10))
         lvls = self.font_small.render(f"Level {lvl.level_number}", True, (180, 180, 180))
