@@ -194,16 +194,20 @@ def projectile_sprite(tier: C.Tier, powerup: bool = False) -> pygame.Surface:
     if key in _SPRITE_CACHE:
         return _SPRITE_CACHE[key]
 
-    # Draw at original 12x20 base then smoothscale to PROJECTILE_W/H so
-    # every literal stays correctly proportioned.
-    _BASE_W, _BASE_H = 12, 20
+    # Orange power-up gets a TALLER base canvas (50px vs 20) and matching
+    # output dimensions so each shot reads as a much longer pulse beam —
+    # closer to a continuous straight-line beam visually, per user request.
+    if powerup:
+        _BASE_W, _BASE_H = 12, 50
+    else:
+        _BASE_W, _BASE_H = 12, 20
     surf = _new_surface(_BASE_W, _BASE_H)
     w, h = _BASE_W, _BASE_H
     cx = w // 2
     cy = h // 2
 
     if powerup:
-        # Orange insta-kill beam — wide, white-hot core
+        # Orange insta-kill beam — wide, white-hot core, much longer pulse.
         pygame.draw.rect(surf, C.BITCOIN_ORANGE, (0, 0, w, h))
         pygame.draw.rect(surf, (255, 240, 180), (cx - 2, 0, 4, h))
     elif tier == C.Tier.SATOSHI_LASER:
@@ -226,7 +230,11 @@ def projectile_sprite(tier: C.Tier, powerup: bool = False) -> pygame.Surface:
         pygame.draw.circle(surf, C.BITCOIN_ORANGE, (cx, cy), 6)
         _draw_letter(surf, "B", C.WHITE, (cx, cy), size=11)
 
-    surf = pygame.transform.smoothscale(surf, (PROJECTILE_W, PROJECTILE_H))
+    # Powerup output also taller — scale_y matches the longer base canvas
+    # so the pulse stays visibly elongated on screen (~2.5x normal height).
+    out_w = PROJECTILE_W
+    out_h = int(PROJECTILE_H * 2.5) if powerup else PROJECTILE_H
+    surf = pygame.transform.smoothscale(surf, (out_w, out_h))
     _SPRITE_CACHE[key] = surf
     return surf
 

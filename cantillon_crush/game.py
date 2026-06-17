@@ -109,6 +109,10 @@ class GameEngine:
         # Quantum-bomb purple-flash timer (drawn over the play field for
         # the duration; ticks down each frame). User request v0.13.4.
         self._quantum_flash: float = 0.0
+        # Global music mute (toggled by [M] or bottom-right click).
+        # Persists in profile.settings; restored on _init_player_from_profile.
+        self.muted: bool = False
+        self._mute_btn_rect: pygame.Rect | None = None
         self.title_elapsed: float = 0.0
         self.milestones_elapsed: float = 0.0
         # Toast queue — milestones can stack three deep when one run satisfies
@@ -183,6 +187,9 @@ class GameEngine:
         self.player.energy_lifetime = self.profile.energy_lifetime
         self.player.owned_skins = list(self.profile.owned_skins)
         self.player.skin = self.profile.selected_skin
+        # Restore mute preference from the profile (defaults to False).
+        self.muted = bool(self.profile.settings.get("muted", False))
+        audio.set_muted(self.muted)
         self.player.owned_attachments = list(self.profile.owned_attachments)
         self.player.attachment = self.profile.selected_attachment
         for tier in C.Tier:
@@ -205,6 +212,7 @@ class GameEngine:
             self.profile.selected_attachment = self.player.attachment
             self.profile.permanent_tier = self.player.permanent_tier.value
             self.profile.selected_tier = self.player.selected_tier.value
+            self.profile.settings["muted"] = self.muted
             return
         self.profile.energy_current = self.player.energy_current
         self.profile.energy_lifetime = self.player.energy_lifetime
@@ -214,7 +222,21 @@ class GameEngine:
         self.profile.selected_attachment = self.player.attachment
         self.profile.permanent_tier = self.player.permanent_tier.value
         self.profile.selected_tier = self.player.selected_tier.value
+        self.profile.settings["muted"] = self.muted
         self.profile.save()
+
+    def _toggle_mute(self) -> None:
+        """Flip music mute state, persist it, and apply via the audio layer."""
+        self.muted = not self.muted
+        audio.set_muted(self.muted)
+        if self.profile is not None:
+            self.profile.settings["muted"] = self.muted
+            # Best-effort save; Guest profile is in-memory only.
+            try:
+                self._save_profile()
+            except Exception:
+                pass
+        self.show_message("Music: muted" if self.muted else "Music: on", 1.2)
 
     def _milestone_state(self) -> MilestoneState:
         assert self.player is not None and self.profile is not None
@@ -334,6 +356,12 @@ class GameEngine:
             self._save_profile()
             return False
         if event.type == pygame.MOUSEBUTTONDOWN:
+            # Click the mute button (bottom-right of every screen) first —
+            # higher priority than any state-specific click handler.
+            if (self._mute_btn_rect is not None
+                    and self._mute_btn_rect.collidepoint(event.pos)):
+                self._toggle_mute()
+                return True
             # Click to proceed past the title screen.
             if self.state == GameState.TITLE:
                 self.profiles_list = list_profiles()
@@ -364,6 +392,13 @@ class GameEngine:
     def _handle_keydown(self, event: pygame.event.Event) -> bool:
         key = event.key
         s = self.state
+
+        # Global music mute toggle — works on every screen including
+        # gameplay. Bound to M so it doesn't collide with movement (A/D)
+        # or fire (Space).
+        if key == pygame.K_m:
+            self._toggle_mute()
+            return True
 
         if s == GameState.TITLE:
             self.profiles_list = list_profiles()
@@ -1070,6 +1105,29 @@ class GameEngine:
             draw_fn()
         if self.message:
             self._draw_toast(self.message)
+        # Mute button — drawn LAST so it sits on top of everything,
+        # including modals and toasts. Visible on every screen.
+        self._draw_mute_button()
+
+    def _draw_mute_button(self) -> None:
+        """Bottom-right music mute/unmute affordance — click or press M."""
+        sw, sh = self.screen.get_size()
+        btn_w, btn_h = 80, 36
+        margin = 10
+        rect = pygame.Rect(sw - btn_w - margin, sh - btn_h - margin,
+                           btn_w, btn_h)
+        self._mute_btn_rect = rect
+        # Background pill + border.
+        bg = pygame.Surface((btn_w, btn_h), pygame.SRCALPHA)
+        bg.fill((0, 0, 0, 180))
+        self.screen.blit(bg, rect.topleft)
+        border = (180, 80, 80) if self.muted else (120, 200, 120)
+        pygame.draw.rect(self.screen, border, rect, 2, border_radius=6)
+        # Icon: speaker glyph + ON/OFF text. Use ASCII so any font shows it.
+        icon = "MUTE" if self.muted else "MUSIC"
+        col = (240, 120, 120) if self.muted else (180, 230, 180)
+        text = self.font_small.render(icon, True, col)
+        self.screen.blit(text, text.get_rect(center=rect.center))
 
     def _draw_toast(self, text: str) -> None:
         surf = self.font_med.render(text, True, self.message_color)

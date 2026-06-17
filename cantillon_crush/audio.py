@@ -28,6 +28,9 @@ import pygame
 
 # Track whether the mixer is actually available. Set on first init attempt.
 _MIXER_OK: bool | None = None
+# User-set mute state. Re-applied automatically after every play() call so
+# track changes don't unmute on their own (v0.13.10).
+_MUTED: bool = False
 # What track key is currently playing, or None if nothing is.
 _CURRENT_TRACK: str | None = None
 # Loaded but stopped — used so resuming the menu theme after gameplay doesn't
@@ -165,6 +168,10 @@ def play_menu_music() -> None:
             pygame.mixer.music.load(str(path))
         pygame.mixer.music.set_volume(_effective_volume("menu_theme", MENU_VOLUME))
         pygame.mixer.music.play(loops=-1)
+        # Re-apply mute if it was set before this play() — pygame's play()
+        # resumes audio even from a paused-mute state.
+        if _MUTED:
+            pygame.mixer.music.pause()
         # Only commit cache state after play() succeeds (code-review #9).
         _LOADED_TRACK = "menu_theme"
         _CURRENT_TRACK = "menu_theme"
@@ -201,13 +208,32 @@ def play_gameplay_music(level_number: int) -> None:
         # playback begins. Looping after that point repeats the WHOLE
         # track (loop point is start of file), which is what we want.
         pygame.mixer.music.play(loops=-1, start=start_offset)
-        # Set _LOADED_TRACK + _CURRENT_TRACK only after play() succeeds,
-        # so a mid-call error doesn't leave the cache lying about state
-        # (closes code-review finding #9).
+        if _MUTED:
+            pygame.mixer.music.pause()
         _LOADED_TRACK = track
         _CURRENT_TRACK = track
     except pygame.error:
         _CURRENT_TRACK = None
+
+
+def set_muted(muted: bool) -> None:
+    """Pause/resume the current music track without losing position.
+
+    Idempotent — safe to call repeatedly with the same value. Also
+    stashes the state at module level so subsequent track changes
+    (menu->gameplay etc.) re-apply the mute automatically.
+    """
+    global _MUTED
+    _MUTED = bool(muted)
+    if not init():
+        return
+    try:
+        if _MUTED:
+            pygame.mixer.music.pause()
+        else:
+            pygame.mixer.music.unpause()
+    except pygame.error:
+        pass
 
 
 def stop_music() -> None:
