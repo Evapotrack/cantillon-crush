@@ -57,7 +57,7 @@ _TRACK_AUDIO_OFFSET: dict[str, float] = {
     "gameplay_cowrie": 13.0,   # L1/L2 — was per-level L1=11/L2=2, now unified
     "gameplay_silver": 1.0,    # L4/L5/L6/L7 — +1s per L6 request
     "gameplay_gold": 9.0,      # L8/L9/L10 (was 5/0/7) — unified +4s on L8
-    "gameplay_bitcoin": 10.0,  # L11/L12/L13/L14 — was 7.0, +3s per L12 request
+    "gameplay_bitcoin": 15.0,  # L11/L12/L13/L14 — was 10.0, +5s per L12 request
     "gameplay_laser": 0.0,     # L15/L16/L17
     "gameplay_secret": 0.0,    # L99
 }
