@@ -189,11 +189,12 @@ KARDASHEV_LEVEL_ENEMY_HP_MULT = 2.5
 # their existing balance, then grows linearly so new ammo tiers always
 # face enemies tuned to take 2+ hits on the typical chaff target.
 #   L1-L5: 1.00x   L11: ~1.48x   L17: ~1.96x
-# v0.13.54: reverted to L5 start + 0.09 slope after v0.13.53 overshot.
-# The +5% GLOBAL alone is doing the difficulty work; the doubled-up HP
-# changes were too much on top.
-STANDARD_HP_GROWTH_START_LEVEL = 5
-STANDARD_HP_GROWTH_PER_LEVEL = 0.09
+# v0.13.60: start L5 -> L4, slope 0.09 -> 0.11. Silver + Cannabis Leaves
+# was carving through L7-L9 because hyperinflation stayed at 4 HP /
+# 2 Silver-shots all the way through. New curve: L4 hyper 4 HP, L7 6 HP
+# (3 Silver shots), L9 7 HP (4 Silver shots).
+STANDARD_HP_GROWTH_START_LEVEL = 4
+STANDARD_HP_GROWTH_PER_LEVEL = 0.11
 
 # v0.13.30: Laser block (L15-L17) is the standard-game endgame; it should
 # feel like a real final-stretch fight, not a coast. Two compounding knobs:

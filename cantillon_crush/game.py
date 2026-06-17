@@ -363,7 +363,11 @@ class GameEngine:
             # LASER_BLOCK_TUNING dict so L15 isn't a brick wall.
             base_banker_mult *= C.laser_block_setting(level_number, "banker_mult", 1.0)
             banker.level_difficulty_multiplier = base_banker_mult
-            floor = C.laser_block_setting(level_number, "spawn_floor", 0.40)
+            # v0.13.60: standard-level spawn floor lowered 0.40 -> 0.34s.
+            # Previously L9 hit the floor and L9-L17 all spawned at the
+            # same rate, so the mid-game never got busier than L9.
+            # Laser block keeps its own per-level floor via the dict.
+            floor = C.laser_block_setting(level_number, "spawn_floor", 0.34)
             spawn_interval = max(
                 floor, (ENEMY_SPAWN_INTERVAL_BASE - (level_number - 1) * 0.10)
                 / C.GLOBAL_DIFFICULTY_MULT)
