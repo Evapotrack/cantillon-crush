@@ -74,8 +74,36 @@ def _verify_password(password: str, stored: str) -> bool:
 
 
 def _profiles_dir() -> Path:
-    """Return the directory where profile JSON files live; create if missing."""
-    dir_path = Path(C.PROFILES_DIR)
+    """Return the directory where profile JSON files live; create if missing.
+
+    Resolves to a per-user writable location so a frozen .app (PyInstaller on
+    macOS, where cwd is the read-only bundle root) can save profiles:
+
+      macOS:   ~/Library/Application Support/Cantillon Crush/profiles
+      Linux:   $XDG_DATA_HOME or ~/.local/share/Cantillon Crush/profiles
+      Windows: %APPDATA%/Cantillon Crush/profiles
+
+    If a "profiles" directory already exists in the cwd (dev / source-run
+    workflow), we honor it so existing on-disk profiles aren't orphaned.
+    """
+    legacy = Path(C.PROFILES_DIR)
+    if legacy.is_dir() and any(legacy.glob("*.json")):
+        return legacy
+
+    import os
+    import sys
+
+    app_name = "Cantillon Crush"
+    if sys.platform == "darwin":
+        base = Path.home() / "Library" / "Application Support" / app_name
+    elif sys.platform.startswith("win"):
+        base = Path(os.environ.get("APPDATA",
+                                   str(Path.home() / "AppData" / "Roaming"))) / app_name
+    else:
+        base = Path(os.environ.get("XDG_DATA_HOME",
+                                   str(Path.home() / ".local" / "share"))) / app_name
+
+    dir_path = base / C.PROFILES_DIR
     dir_path.mkdir(parents=True, exist_ok=True)
     return dir_path
 
