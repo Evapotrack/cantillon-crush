@@ -262,8 +262,8 @@ class GameEngine:
                 b.level_difficulty_multiplier = 1.0 + 0.05 * (C.FINAL_LEVEL - 1)
                 bankers.append(b)
             spawn_interval = 0.45
-            # Secret level is the longest fight in the game.
-            enemies_to_spawn = int(50 + C.FINAL_LEVEL * 4)
+            # Secret level is the longest fight in the game (doubled v0.13.1).
+            enemies_to_spawn = int(100 + C.FINAL_LEVEL * 8)
             self.current_level = Level(
                 level_number=level_number, banker=bankers[0],
                 extra_bankers=bankers[1:],
@@ -283,8 +283,9 @@ class GameEngine:
             banker = Banker(archetype=archetype, x=C.BASE_WIDTH / 2)
             banker.level_difficulty_multiplier = 1.0 + 0.05 * (level_number - 1)
             spawn_interval = max(0.4, ENEMY_SPAWN_INTERVAL_BASE - (level_number - 1) * 0.05)
-            # Longer levels: was 15 + 2L (~30s at L1), now 25 + 4L (~45-60s).
-            enemies_to_spawn = int(25 + level_number * 4)
+            # Doubled 2026-06-17 (v0.13.1) for meatier levels: was 25 + 4L
+            # (~45s at L1), now 50 + 8L (~90s at L1, ~3min at L17).
+            enemies_to_spawn = int(50 + level_number * 8)
             self.current_level = Level(
                 level_number=level_number, banker=banker,
                 theme_name=theme_name, theme_key=theme_key,
@@ -872,6 +873,23 @@ class GameEngine:
         for proj in lvl.player_projectiles[:]:
             proj_rect = pygame.Rect(int(proj.x) - 5, int(proj.y) - 8,
                                      sprites.PROJECTILE_W, sprites.PROJECTILE_H)
+            # Bankers absorb shots for Energy rewards but never die.
+            # Half the per-kill rate so they're a steady minor income, not
+            # a replacement for clearing enemies (added v0.13.1).
+            banker_hit = False
+            for b in lvl.all_bankers():
+                if b.get_rect().colliderect(proj_rect):
+                    b.on_hit()
+                    gained = max(1, C.energy_per_kill(lvl.level_number) // 2)
+                    lvl.energy_earned += gained
+                    self.player.add_run_energy(gained)
+                    proj.pierces_remaining -= 1
+                    banker_hit = True
+                    break
+            if banker_hit and proj.pierces_remaining <= 0:
+                if proj in lvl.player_projectiles:
+                    lvl.player_projectiles.remove(proj)
+                continue
             for enemy in lvl.enemies[:]:
                 if enemy.get_rect().colliderect(proj_rect):
                     killed = enemy.take_damage(self.player.damage_per_shot)

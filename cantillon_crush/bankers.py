@@ -30,6 +30,9 @@ class Banker:
     current_speech: str = ""
     speech_time_remaining: float = 0.0
     speech_cooldown: float = 0.0
+    # Brief white-flash timer triggered by player projectile hits. Bankers
+    # award Energy per hit but never die (added 2026-06-17 v0.13.1).
+    hit_flash: float = 0.0
 
     def __post_init__(self) -> None:
         speed, fire_rate, color, primary = C.BANKER_CONFIG[self.archetype]
@@ -56,6 +59,22 @@ class Banker:
                 self.current_speech = ""
         if self.speech_cooldown > 0:
             self.speech_cooldown -= dt
+        if self.hit_flash > 0:
+            self.hit_flash = max(0.0, self.hit_flash - dt)
+
+    def get_rect(self) -> pygame.Rect:
+        """Collision rect — slightly narrower than the sprite to feel fair."""
+        return pygame.Rect(
+            int(self.x) - sprites.BANKER_W // 2 + 6,
+            int(self.y) - sprites.BANKER_H // 2 + 4,
+            sprites.BANKER_W - 12,
+            sprites.BANKER_H - 8,
+        )
+
+    def on_hit(self) -> None:
+        """Player projectile hit registered — flash white briefly. Bankers
+        never die; they just keep getting struck for Energy rewards."""
+        self.hit_flash = 0.15
 
     def try_fire(self) -> bool:
         if self.firing_pause_timer > 0:  # frozen by a Quantum Bomb
@@ -94,3 +113,9 @@ class Banker:
         sprite = sprites.banker_sprite(self.archetype)
         rect = sprite.get_rect(center=(int(self.x), int(self.y)))
         screen.blit(sprite, rect)
+        # White flash overlay when recently hit by a player projectile.
+        if self.hit_flash > 0:
+            alpha = int(180 * (self.hit_flash / 0.15))
+            flash = pygame.Surface(sprite.get_size(), pygame.SRCALPHA)
+            flash.fill((255, 255, 255, alpha))
+            screen.blit(flash, rect, special_flags=pygame.BLEND_RGBA_ADD)

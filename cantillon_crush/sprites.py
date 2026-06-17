@@ -17,14 +17,18 @@ import pygame
 from cantillon_crush import constants as C
 
 # Sprite dimensions (sized for the 1280x720 play area)
-PLAYER_W = 48
-PLAYER_H = 48
-ENEMY_W = 36
-ENEMY_H = 36
+# Sprite dimensions bumped ~30% on 2026-06-17 (v0.13.1) for better
+# laptop-screen UX at the 70%-scale window. Banker left unchanged because
+# it's already the largest sprite and its draw uses a lot of hardcoded
+# pixel coordinates that don't scale automatically.
+PLAYER_W = 64
+PLAYER_H = 64
+ENEMY_W = 48
+ENEMY_H = 48
 BANKER_W = 96
 BANKER_H = 72
-PROJECTILE_W = 12
-PROJECTILE_H = 20
+PROJECTILE_W = 16
+PROJECTILE_H = 26
 
 # Cache so we don't regenerate sprites every frame
 _SPRITE_CACHE: dict[str, pygame.Surface] = {}
@@ -76,9 +80,12 @@ def player_sprite(tier: C.Tier, powerup: bool = False) -> pygame.Surface:
     if key in _SPRITE_CACHE:
         return _SPRITE_CACHE[key]
 
-    surf = _new_surface(PLAYER_W, PLAYER_H)
+    # Draw at the original 48x48 base, then smoothscale to PLAYER_W/H at the
+    # end. Keeps every hardcoded literal (radii, offsets) sized correctly.
+    _BASE_W, _BASE_H = 48, 48
+    surf = _new_surface(_BASE_W, _BASE_H)
     _, _, color = C.TIER_CONFIG[tier]
-    w, h = PLAYER_W, PLAYER_H
+    w, h = _BASE_W, _BASE_H
     cx = w // 2
 
     if tier == C.Tier.SEASHELLS:
@@ -107,6 +114,7 @@ def player_sprite(tier: C.Tier, powerup: bool = False) -> pygame.Surface:
             pygame.draw.line(surf, slit, (cx + 1, ty), (cx + 4, ty), 2)
         # Outline
         pygame.draw.ellipse(surf, cream_dark, body, 2)
+        surf = pygame.transform.smoothscale(surf, (PLAYER_W, PLAYER_H))
         _SPRITE_CACHE[key] = surf
         return surf
 
@@ -127,6 +135,7 @@ def player_sprite(tier: C.Tier, powerup: bool = False) -> pygame.Surface:
             pygame.draw.line(surf, laser, (ex, 23), (ex, 0), 2)          # beam up
             pygame.draw.circle(surf, laser, (ex, 23), 3)                 # eye glow
             pygame.draw.circle(surf, (255, 255, 255), (ex, 23), 1)       # hot core
+        surf = pygame.transform.smoothscale(surf, (PLAYER_W, PLAYER_H))
         _SPRITE_CACHE[key] = surf
         return surf
 
@@ -144,6 +153,7 @@ def player_sprite(tier: C.Tier, powerup: bool = False) -> pygame.Surface:
     }[tier]
     _draw_letter(surf, label, C.WHITE, (cx, h - 18), size=16)
 
+    surf = pygame.transform.smoothscale(surf, (PLAYER_W, PLAYER_H))
     _SPRITE_CACHE[key] = surf
     return surf
 
@@ -163,8 +173,11 @@ def projectile_sprite(tier: C.Tier, powerup: bool = False) -> pygame.Surface:
     if key in _SPRITE_CACHE:
         return _SPRITE_CACHE[key]
 
-    surf = _new_surface(PROJECTILE_W, PROJECTILE_H)
-    w, h = PROJECTILE_W, PROJECTILE_H
+    # Draw at original 12x20 base then smoothscale to PROJECTILE_W/H so
+    # every literal stays correctly proportioned.
+    _BASE_W, _BASE_H = 12, 20
+    surf = _new_surface(_BASE_W, _BASE_H)
+    w, h = _BASE_W, _BASE_H
     cx = w // 2
     cy = h // 2
 
@@ -192,6 +205,7 @@ def projectile_sprite(tier: C.Tier, powerup: bool = False) -> pygame.Surface:
         pygame.draw.circle(surf, C.BITCOIN_ORANGE, (cx, cy), 6)
         _draw_letter(surf, "B", C.WHITE, (cx, cy), size=11)
 
+    surf = pygame.transform.smoothscale(surf, (PROJECTILE_W, PROJECTILE_H))
     _SPRITE_CACHE[key] = surf
     return surf
 
@@ -208,55 +222,54 @@ def enemy_sprite(enemy_type: C.EnemyType, denomination: str = "$",
     if key in _SPRITE_CACHE:
         return _SPRITE_CACHE[key]
 
-    surf = _new_surface(ENEMY_W, ENEMY_H)
+    # Draw at original 36x36 base, then smoothscale to ENEMY_W/H at end.
+    _BW, _BH = 36, 36
+    surf = _new_surface(_BW, _BH)
 
     # Quantum Bomb overrides the normal look: a glowing purple atom dollar
     if quantum_bomb:
-        cx2, cy2 = ENEMY_W // 2, ENEMY_H // 2
-        pygame.draw.circle(surf, (150, 70, 220), (cx2, cy2), ENEMY_W // 2 - 1)
-        pygame.draw.circle(surf, (210, 160, 255), (cx2, cy2), ENEMY_W // 2 - 1, 2)
+        cx2, cy2 = _BW // 2, _BH // 2
+        pygame.draw.circle(surf, (150, 70, 220), (cx2, cy2), _BW // 2 - 1)
+        pygame.draw.circle(surf, (210, 160, 255), (cx2, cy2), _BW // 2 - 1, 2)
         # electron orbits
-        pygame.draw.ellipse(surf, (230, 200, 255), (2, cy2 - 5, ENEMY_W - 4, 10), 1)
-        pygame.draw.ellipse(surf, (230, 200, 255), (cx2 - 5, 2, 10, ENEMY_H - 4), 1)
+        pygame.draw.ellipse(surf, (230, 200, 255), (2, cy2 - 5, _BW - 4, 10), 1)
+        pygame.draw.ellipse(surf, (230, 200, 255), (cx2 - 5, 2, 10, _BH - 4), 1)
         _draw_letter(surf, "$", C.WHITE, (cx2, cy2), size=12)
+        surf = pygame.transform.smoothscale(surf, (ENEMY_W, ENEMY_H))
         _SPRITE_CACHE[key] = surf
         return surf
 
     if enemy_type == C.EnemyType.DOLLAR_BILL:
-        # Dark green rectangle with $
         body_color = C.BITCOIN_ORANGE if orange_glow else (22, 78, 36)
-        pygame.draw.rect(surf, body_color, (1, 4, ENEMY_W - 2, ENEMY_H - 8))
-        pygame.draw.rect(surf, (12, 48, 22), (1, 4, ENEMY_W - 2, ENEMY_H - 8), 2)
-        _draw_letter(surf, "$", (210, 235, 210), (ENEMY_W // 2, ENEMY_H // 2), size=18)
+        pygame.draw.rect(surf, body_color, (1, 4, _BW - 2, _BH - 8))
+        pygame.draw.rect(surf, (12, 48, 22), (1, 4, _BW - 2, _BH - 8), 2)
+        _draw_letter(surf, "$", (210, 235, 210), (_BW // 2, _BH // 2), size=18)
 
     elif enemy_type == C.EnemyType.HYPERINFLATION_NOTE:
-        # Red rectangle, larger appearance, denomination text
         body_color = C.BITCOIN_ORANGE if orange_glow else C.HYPERINFLATION_RED
-        pygame.draw.rect(surf, body_color, (0, 2, ENEMY_W, ENEMY_H - 4))
-        pygame.draw.rect(surf, (120, 20, 20), (0, 2, ENEMY_W, ENEMY_H - 4), 1)
-        _draw_letter(surf, denomination[:3], C.WHITE, (ENEMY_W // 2, ENEMY_H // 2), size=8)
+        pygame.draw.rect(surf, body_color, (0, 2, _BW, _BH - 4))
+        pygame.draw.rect(surf, (120, 20, 20), (0, 2, _BW, _BH - 4), 1)
+        _draw_letter(surf, denomination[:3], C.WHITE, (_BW // 2, _BH // 2), size=8)
 
     elif enemy_type == C.EnemyType.STABLECOIN:
-        # Teal pegged token with $1 (USDT-style)
         body_color = C.BITCOIN_ORANGE if orange_glow else (38, 160, 148)
-        pygame.draw.circle(surf, body_color, (ENEMY_W // 2, ENEMY_H // 2), ENEMY_W // 2 - 2)
-        pygame.draw.circle(surf, (18, 110, 100), (ENEMY_W // 2, ENEMY_H // 2), ENEMY_W // 2 - 2, 2)
-        _draw_letter(surf, "$1", C.WHITE, (ENEMY_W // 2, ENEMY_H // 2), size=12)
+        pygame.draw.circle(surf, body_color, (_BW // 2, _BH // 2), _BW // 2 - 2)
+        pygame.draw.circle(surf, (18, 110, 100), (_BW // 2, _BH // 2), _BW // 2 - 2, 2)
+        _draw_letter(surf, "$1", C.WHITE, (_BW // 2, _BH // 2), size=12)
 
     elif enemy_type == C.EnemyType.CBDC_DRONE:
-        # Blue diamond shape with circuit-pattern accent
         body_color = C.BITCOIN_ORANGE if orange_glow else C.CBDC_BLUE
         points = [
-            (ENEMY_W // 2, 2),
-            (ENEMY_W - 2, ENEMY_H // 2),
-            (ENEMY_W // 2, ENEMY_H - 2),
-            (2, ENEMY_H // 2),
+            (_BW // 2, 2),
+            (_BW - 2, _BH // 2),
+            (_BW // 2, _BH - 2),
+            (2, _BH // 2),
         ]
         pygame.draw.polygon(surf, body_color, points)
-        # Small circuit accent
-        pygame.draw.line(surf, C.WHITE, (ENEMY_W // 2, ENEMY_H // 2 - 4), (ENEMY_W // 2, ENEMY_H // 2 + 4), 1)
-        pygame.draw.line(surf, C.WHITE, (ENEMY_W // 2 - 4, ENEMY_H // 2), (ENEMY_W // 2 + 4, ENEMY_H // 2), 1)
+        pygame.draw.line(surf, C.WHITE, (_BW // 2, _BH // 2 - 4), (_BW // 2, _BH // 2 + 4), 1)
+        pygame.draw.line(surf, C.WHITE, (_BW // 2 - 4, _BH // 2), (_BW // 2 + 4, _BH // 2), 1)
 
+    surf = pygame.transform.smoothscale(surf, (ENEMY_W, ENEMY_H))
     _SPRITE_CACHE[key] = surf
     return surf
 

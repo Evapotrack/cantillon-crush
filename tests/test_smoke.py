@@ -17,7 +17,7 @@ from cantillon_crush.player import Player
 
 
 def test_version() -> None:
-    assert __version__ == "0.13.0"
+    assert __version__ == "0.13.1"
 
 
 def test_tier_config_completeness() -> None:
@@ -27,12 +27,12 @@ def test_tier_config_completeness() -> None:
 
 def test_tier_energy_costs_grindy() -> None:
     """Tier unlocks now cost Energy, not the previous currency."""
-    # Rebalanced 2026-06-17 — reachable in 50-100 levels, not 5000.
+    # Rebalanced 2026-06-17 v0.13.1: doubled with longer levels.
     assert C.TIER_ENERGY_COST[C.Tier.SEASHELLS] == 0
-    assert C.TIER_ENERGY_COST[C.Tier.SILVER] == 300
-    assert C.TIER_ENERGY_COST[C.Tier.GOLD] == 1_500
-    assert C.TIER_ENERGY_COST[C.Tier.BITCOIN] == 7_500
-    assert C.TIER_ENERGY_COST[C.Tier.SATOSHI_LASER] == 35_000
+    assert C.TIER_ENERGY_COST[C.Tier.SILVER] == 600
+    assert C.TIER_ENERGY_COST[C.Tier.GOLD] == 3_000
+    assert C.TIER_ENERGY_COST[C.Tier.BITCOIN] == 15_000
+    assert C.TIER_ENERGY_COST[C.Tier.SATOSHI_LASER] == 70_000
 
 
 def test_level_blocks_cover_all_levels() -> None:
@@ -449,9 +449,8 @@ def test_audio_module_no_crash_when_mixer_unavailable() -> None:
 
 def test_secret_buyout_is_ridiculous_but_finite() -> None:
     """Secret items have a steep but reachable buyout (25M Energy)."""
-    # Rebalanced 2026-06-17: 25M was absurd in the old grindy economy; 150k
-    # is steep but reachable.
-    assert C.SECRET_BUYOUT_ENERGY == 150_000
+    # v0.13.1: doubled with the rest of the economy.
+    assert C.SECRET_BUYOUT_ENERGY == 300_000
     assert C.SECRET_SKIN_BUYOUT_ENERGY == C.SECRET_BUYOUT_ENERGY
 
 

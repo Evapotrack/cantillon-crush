@@ -136,14 +136,15 @@ def energy_per_kill(level_number: int) -> int:
     return max(1, round(val))
 
 # Energy cost to unlock each successive tier (Seashells is the free starting tier).
-# Rebalanced 2026-06-17 from grindy 10k/50k/250k/1M to reachable 300/1500/7500/35000
-# so a casual playthrough can hit max tier in ~50-100 levels rather than ~5000.
+# Rebalanced 2026-06-17 v0.13.1: doubled from v0.12.0 numbers to accommodate
+# the 2x-length levels (50+8L enemies/run), keeping the same unlock pace
+# but with each run carrying more weight.
 TIER_ENERGY_COST = {
     Tier.SEASHELLS: 0,
-    Tier.SILVER: 300,
-    Tier.GOLD: 1_500,
-    Tier.BITCOIN: 7_500,
-    Tier.SATOSHI_LASER: 35_000,
+    Tier.SILVER: 600,
+    Tier.GOLD: 3_000,
+    Tier.BITCOIN: 15_000,
+    Tier.SATOSHI_LASER: 70_000,
 }
 
 # Which block of levels each tier USED to unlock (kept for reference only —
@@ -233,10 +234,10 @@ SECRET_SKIN_DESC = "The reward for surviving Jekyll Island. Auto-unlocked."
 # floor for the legit unlock path. Anyone willing to pay this much has played
 # enough that handing over the cosmetic is fine. Tunable. Applied to every
 # secret item that isn't otherwise unreachable.
-# Rebalanced 2026-06-17 from 25M to 150k — still well above the cost of climbing
-# the legit tier ladder (~50k for Laser) so paying the buyout signals real
-# commitment, but no longer absurd relative to the rest of the new economy.
-SECRET_BUYOUT_ENERGY = 150_000
+# Rebalanced 2026-06-17 v0.13.1: doubled with the rest of the economy.
+# Still well above the legit Laser-ladder cost (~70k) so paying signals
+# commitment, but reachable for end-game grinders.
+SECRET_BUYOUT_ENERGY = 300_000
 SECRET_SKIN_BUYOUT_ENERGY = SECRET_BUYOUT_ENERGY
 ALL_SKIN_KEYS = SKIN_KEYS + [SECRET_SKIN_KEY]
 ALL_SKIN_NAME = {**SKIN_NAME, SECRET_SKIN_KEY: SECRET_SKIN_NAME}
@@ -339,20 +340,20 @@ MILESTONE_KEYS = [k for k, *_ in MILESTONES]
 #
 # (key, display_name, energy_cost, damage_mult, spark_emit_per_sec,
 #  spark_lifetime_sec, spark_speed, spark_color, description)
-# Attachment costs rebalanced 2026-06-17: ~1/20th of original prices so they
-# sit just above the tier ladder, reachable in 15-25 typical runs each.
+# Attachment costs doubled 2026-06-17 (v0.13.1) to match the longer levels —
+# unlock pace stays similar (~10-20 runs each) while runs carry more weight.
 ATTACHMENTS = [
     ("cannabis_leaves",
      "Cannabis Leaves",
-     1_500, 0.50, 18.0, 0.55, 220, (110, 200, 90),
+     3_000, 0.50, 18.0, 0.55, 220, (110, 200, 90),
      "Radiate small cannabis-leaf sparks. Half-damage attachment, entry tier."),
     ("halo_sword",
      "Halo Energy Sword",
-     7_500, 0.75, 14.0, 0.65, 260, (130, 220, 255),
+     15_000, 0.75, 14.0, 0.65, 260, (130, 220, 255),
      "Radiate cyan energy-sword shards. Three-quarter-damage mid tier."),
     ("pirate_sword",
      "Pirate Sword",
-     25_000, 1.00, 10.0, 0.75, 300, (255, 170, 60),
+     50_000, 1.00, 10.0, 0.75, 300, (255, 170, 60),
      "Radiate flaming cutlass sparks. Match your ammo's damage — top tier."),
 ]
 ATTACHMENT_KEYS = [k for k, *_ in ATTACHMENTS]
