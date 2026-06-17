@@ -339,13 +339,17 @@ class GameEngine:
             # Banker growth 0.08 -> 0.09/level (~5-7% harder mid-game).
             # Enemy count 50+8L -> 55+9L (~10% longer per level).
             in_laser_block = level_number in C.LASER_BLOCK_LEVELS
-            base_banker_mult = (1.0 + 0.09 * (level_number - 1)) * C.GLOBAL_DIFFICULTY_MULT
+            # v0.13.44: steeper early-level ramp so L1/L2/L3 feel distinct.
+            # Banker growth 0.09 -> 0.12/level, spawn-interval slope
+            # 0.07 -> 0.10/level. By L3 the banker is firing ~33% faster
+            # than L1 instead of ~18%, plus L3+ now spawns the red note.
+            base_banker_mult = (1.0 + 0.12 * (level_number - 1)) * C.GLOBAL_DIFFICULTY_MULT
             if in_laser_block:
                 base_banker_mult *= C.LASER_BLOCK_BANKER_MULT
             banker.level_difficulty_multiplier = base_banker_mult
             floor = C.LASER_BLOCK_SPAWN_FLOOR if in_laser_block else 0.4
             spawn_interval = max(
-                floor, (ENEMY_SPAWN_INTERVAL_BASE - (level_number - 1) * 0.07)
+                floor, (ENEMY_SPAWN_INTERVAL_BASE - (level_number - 1) * 0.10)
                 / C.GLOBAL_DIFFICULTY_MULT)
             # v0.13.43: bumped 55+9L -> 65+10L after L1/L2 too-easy report.
             # L1: 64 -> 75, L17: 208 -> 235.

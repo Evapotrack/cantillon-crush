@@ -759,7 +759,10 @@ def level_theme(level_number: int) -> tuple[str, str]:
 # always see lower-level enemies but never the reverse.
 ENEMY_INTRODUCED_AT_LEVEL = {
     EnemyType.DOLLAR_BILL: 1,        # base — always present
-    EnemyType.HYPERINFLATION_NOTE: 8,  # central-banking era + inflation
+    # v0.13.44: pulled forward 8 -> 3 so L3 introduces a perceptually new
+    # threat (red zigzag note) instead of feeling like L1/L2 with bigger
+    # numbers.
+    EnemyType.HYPERINFLATION_NOTE: 3,
     EnemyType.STABLECOIN: 13,        # Bitcoin Genesis era
     EnemyType.CBDC_DRONE: 16,        # CBDC Control Grid era
     EnemyType.KARDASHEV_ALIEN: 18,   # Kardashev I era
