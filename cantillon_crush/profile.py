@@ -237,6 +237,17 @@ class Profile:
         data.setdefault("selected_attachment", "")
         data.setdefault("milestones_met", [])
         data.setdefault("stats", {})
+        # v0.13.68: deaths_by_level schema migrated from int counts to
+        # a list of {tier, attachment} records per death. Convert any
+        # legacy int values to lists of "unknown"-loadout records so
+        # historical totals stay accurate.
+        dbl = data["stats"].get("deaths_by_level")
+        if isinstance(dbl, dict):
+            for lvl_key, val in list(dbl.items()):
+                if isinstance(val, int):
+                    dbl[lvl_key] = [
+                        {"tier": "?", "attachment": "?"}
+                        for _ in range(val)]
         # Drop any other unexpected keys to avoid TypeError
         allowed = {
             "username", "password_hash", "permanent_tier", "selected_tier",
@@ -305,9 +316,18 @@ class Profile:
         self.stats.setdefault("deaths_by_level", {})
         self.stats.setdefault("completions_by_level", {})
         self.stats.setdefault("event_kills", {})
+        # v0.13.68: per-enemy-type lifecycle counters.
+        # spawned: how many of this type the level produced
+        # impacted: how many took damage at least once (killed or not)
+        # passed: how many exited off-bottom without being killed
+        # kills_by_level already tracks "killed".
+        self.stats.setdefault("enemies_spawned_by_level", {})
+        self.stats.setdefault("enemies_impacted_by_level", {})
+        self.stats.setdefault("enemies_passed_by_level", {})
         self.stats.setdefault(
             "totals",
-            {"kills": 0, "deaths": 0, "completions": 0, "runs": 0})
+            {"kills": 0, "deaths": 0, "completions": 0, "runs": 0,
+             "spawned": 0, "impacted": 0, "passed": 0})
 
     def record_enemy_kill(self, level_number: int, enemy_type_value: str) -> None:
         """Increment per-level + per-enemy-type kill count."""
@@ -317,18 +337,62 @@ class Profile:
         lvl_kills[enemy_type_value] = lvl_kills.get(enemy_type_value, 0) + 1
         self.stats["totals"]["kills"] = self.stats["totals"].get("kills", 0) + 1
 
+    def record_enemy_spawn(self, level_number: int, enemy_type_value: str) -> None:
+        """Increment per-level + per-enemy-type spawn count."""
+        self._ensure_stats()
+        lvl_key = str(level_number)
+        spawns = self.stats["enemies_spawned_by_level"].setdefault(lvl_key, {})
+        spawns[enemy_type_value] = spawns.get(enemy_type_value, 0) + 1
+        self.stats["totals"]["spawned"] = (
+            self.stats["totals"].get("spawned", 0) + 1)
+
+    def record_enemy_impact(self, level_number: int, enemy_type_value: str) -> None:
+        """Increment per-level + per-enemy-type impact count (damage landed,
+        kill or not). The killing blow is also an impact, so killed
+        <= impacted. impacted - killed = enemies that absorbed damage but
+        escaped or are still alive when level ended."""
+        self._ensure_stats()
+        lvl_key = str(level_number)
+        impacts = self.stats["enemies_impacted_by_level"].setdefault(lvl_key, {})
+        impacts[enemy_type_value] = impacts.get(enemy_type_value, 0) + 1
+        self.stats["totals"]["impacted"] = (
+            self.stats["totals"].get("impacted", 0) + 1)
+
+    def record_enemy_passed(self, level_number: int, enemy_type_value: str) -> None:
+        """Increment per-level + per-enemy-type pass-through count
+        (enemy exited off-bottom without being killed)."""
+        self._ensure_stats()
+        lvl_key = str(level_number)
+        passes = self.stats["enemies_passed_by_level"].setdefault(lvl_key, {})
+        passes[enemy_type_value] = passes.get(enemy_type_value, 0) + 1
+        self.stats["totals"]["passed"] = (
+            self.stats["totals"].get("passed", 0) + 1)
+
     def record_event_kill(self, event_type: str) -> None:
         """Track special-event kills (asteroid, quantum_bomb, ufo_alien_drop)."""
         self._ensure_stats()
         ek = self.stats["event_kills"]
         ek[event_type] = ek.get(event_type, 0) + 1
 
-    def record_death(self, level_number: int) -> None:
-        """Increment death count for a level."""
+    def record_death(self, level_number: int, tier: str = "",
+                      attachment: str = "") -> None:
+        """Append a death record with the loadout the player died with.
+
+        Schema (v0.13.68): deaths_by_level["<lvl>"] is now a list of
+        records [{tier, attachment}, ...] instead of an int count. Lets
+        balance analysis see when a player was forced to upgrade vs when
+        they chose to. Older profiles using int counts are migrated on
+        load (each int becomes a list of N "unknown"-loadout records)."""
         self._ensure_stats()
         lvl_key = str(level_number)
         dbl = self.stats["deaths_by_level"]
-        dbl[lvl_key] = dbl.get(lvl_key, 0) + 1
+        # Migrate old int format on the fly if it sneaks through.
+        if isinstance(dbl.get(lvl_key), int):
+            dbl[lvl_key] = [{"tier": "?", "attachment": "?"}
+                            for _ in range(dbl[lvl_key])]
+        records = dbl.setdefault(lvl_key, [])
+        records.append({"tier": tier or "?",
+                        "attachment": attachment or ""})
         self.stats["totals"]["deaths"] = self.stats["totals"].get("deaths", 0) + 1
 
     def record_run_started(self) -> None:

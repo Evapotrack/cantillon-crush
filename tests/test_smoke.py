@@ -17,7 +17,7 @@ from cantillon_crush.player import Player
 
 
 def test_version() -> None:
-    assert __version__ == "0.13.67"
+    assert __version__ == "0.13.68"
 
 
 def test_tier_config_completeness() -> None:
@@ -449,19 +449,32 @@ def test_death_on_final_frame_does_not_unlock_next_level(monkeypatch, tmp_path) 
 
 def test_profile_stats_track_and_persist(tmp_path, monkeypatch) -> None:
     """Per-profile metrics: kills, deaths, completions persist across
-    save/load round-trips and accumulate correctly across runs (v0.13.65)."""
+    save/load round-trips and accumulate correctly across runs (v0.13.65).
+    v0.13.68: deaths now record the loadout used."""
     monkeypatch.setenv("CANTILLON_CRUSH_PROFILES_DIR", str(tmp_path))
     from cantillon_crush.profile import Profile, _profiles_dir
     _profiles_dir().mkdir(parents=True, exist_ok=True)
 
     p = Profile(username="metricsguy", password_hash="x$y")
     p.record_run_started()
+    # 5 dollars spawned, all impacted, 3 killed, 2 passed
+    for _ in range(5):
+        p.record_enemy_spawn(1, "dollar_bill")
+    for _ in range(5):
+        p.record_enemy_impact(1, "dollar_bill")
     p.record_enemy_kill(1, "dollar_bill")
     p.record_enemy_kill(1, "dollar_bill")
+    p.record_enemy_kill(1, "dollar_bill")
+    p.record_enemy_passed(1, "dollar_bill")
+    p.record_enemy_passed(1, "dollar_bill")
+    # 1 hyperinflation, impacted + killed
+    p.record_enemy_spawn(1, "hyperinflation")
+    p.record_enemy_impact(1, "hyperinflation")
     p.record_enemy_kill(1, "hyperinflation")
     p.record_event_kill("asteroid")
     p.record_event_kill("quantum_bomb")
-    p.record_death(1)
+    p.record_death(1, tier="cowrie_shells", attachment="")
+    p.record_death(1, tier="silver", attachment="cannabis_leaves")
     p.record_completion(level_number=1, tier="silver",
                          attachment="cannabis_leaves",
                          energy_earned=234, lives_left=1)
@@ -469,19 +482,59 @@ def test_profile_stats_track_and_persist(tmp_path, monkeypatch) -> None:
 
     p2 = Profile.load("metricsguy")
     s = p2.stats
-    assert s["kills_by_level"]["1"]["dollar_bill"] == 2
+    assert s["kills_by_level"]["1"]["dollar_bill"] == 3
     assert s["kills_by_level"]["1"]["hyperinflation"] == 1
-    assert s["deaths_by_level"]["1"] == 1
+    assert s["enemies_spawned_by_level"]["1"]["dollar_bill"] == 5
+    assert s["enemies_impacted_by_level"]["1"]["dollar_bill"] == 5
+    assert s["enemies_passed_by_level"]["1"]["dollar_bill"] == 2
+    deaths = s["deaths_by_level"]["1"]
+    assert isinstance(deaths, list) and len(deaths) == 2
+    assert deaths[0] == {"tier": "cowrie_shells", "attachment": ""}
+    assert deaths[1] == {"tier": "silver", "attachment": "cannabis_leaves"}
     assert s["event_kills"]["asteroid"] == 1
     assert s["event_kills"]["quantum_bomb"] == 1
-    assert s["totals"]["kills"] == 3
-    assert s["totals"]["deaths"] == 1
+    assert s["totals"]["kills"] == 4
+    assert s["totals"]["spawned"] == 6
+    assert s["totals"]["impacted"] == 6
+    assert s["totals"]["passed"] == 2
+    assert s["totals"]["deaths"] == 2
     assert s["totals"]["completions"] == 1
     assert s["totals"]["runs"] == 1
     completion = s["completions_by_level"]["1"][0]
     assert completion["tier"] == "silver"
     assert completion["attachment"] == "cannabis_leaves"
     assert completion["energy"] == 234
+
+
+def test_profile_stats_migrate_legacy_death_counts(tmp_path, monkeypatch) -> None:
+    """Older profiles saved deaths_by_level as int counts. Loading them
+    should upgrade in place to the new list-of-records schema with
+    unknown loadouts so historical totals stay accurate (v0.13.68)."""
+    import json
+    monkeypatch.setenv("CANTILLON_CRUSH_PROFILES_DIR", str(tmp_path))
+    from cantillon_crush.profile import Profile, _profile_path, _profiles_dir
+    _profiles_dir().mkdir(parents=True, exist_ok=True)
+    legacy = {
+        "username": "legacy",
+        "password_hash": "x$y",
+        "stats": {
+            "deaths_by_level": {"7": 6, "8": 9},
+            "totals": {"deaths": 15},
+        },
+    }
+    _profile_path("legacy").write_text(json.dumps(legacy))
+
+    p = Profile.load("legacy")
+    deaths_l7 = p.stats["deaths_by_level"]["7"]
+    deaths_l8 = p.stats["deaths_by_level"]["8"]
+    assert isinstance(deaths_l7, list) and len(deaths_l7) == 6
+    assert isinstance(deaths_l8, list) and len(deaths_l8) == 9
+    # Migrated entries are tagged as unknown.
+    assert all(d == {"tier": "?", "attachment": "?"} for d in deaths_l7)
+    # New deaths recorded after migration should append cleanly.
+    p.record_death(7, tier="gold", attachment="cannabis_leaves")
+    assert p.stats["deaths_by_level"]["7"][-1] == {
+        "tier": "gold", "attachment": "cannabis_leaves"}
 
 
 def test_secret_skin_lookup_in_all_skin_name() -> None:

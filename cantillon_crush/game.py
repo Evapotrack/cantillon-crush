@@ -997,6 +997,8 @@ class GameEngine:
                                 denomination=self._denomination_for(lvl.level_number, etype))
                 self._apply_secret_hp_scaling(lvl, e)
                 lvl.enemies.append(e)
+                if self.profile is not None:
+                    self.profile.record_enemy_spawn(lvl.level_number, etype.value)
                 lvl.enemies_remaining_to_spawn = max(0, lvl.enemies_remaining_to_spawn - 1)
 
         lvl.spawn_timer += dt
@@ -1009,6 +1011,8 @@ class GameEngine:
                           denomination=self._denomination_for(lvl.level_number, etype))
             self._apply_secret_hp_scaling(lvl, e)
             lvl.enemies.append(e)
+            if self.profile is not None:
+                self.profile.record_enemy_spawn(lvl.level_number, etype.value)
             lvl.enemies_remaining_to_spawn = max(0, lvl.enemies_remaining_to_spawn - 1)
 
         for proj in lvl.player_projectiles[:]:
@@ -1025,6 +1029,13 @@ class GameEngine:
         for enemy in lvl.enemies[:]:
             enemy.update(dt, self.player.x)
             if enemy.is_offscreen(C.BASE_HEIGHT):
+                # Pass-through tracking (v0.13.68): enemy exited off the
+                # bottom unkilled. Lets balance analysis see which enemy
+                # types the player ignores vs engages — the camp-and-spray
+                # detector.
+                if self.profile is not None:
+                    self.profile.record_enemy_passed(
+                        lvl.level_number, enemy.enemy_type.value)
                 lvl.enemies.remove(enemy)
             elif isinstance(enemy, KardashevAlien) and enemy.pending_scatter:
                 enemy.pending_scatter = False
@@ -1183,6 +1194,11 @@ class GameEngine:
             # Tag for metrics — distinguished from native L18 alien spawns.
             alien.from_ufo = True
             self.current_level.enemies.append(alien)
+            # Spawn metric so per-level alien counts reflect UFO drops too.
+            if self.profile is not None:
+                self.profile.record_enemy_spawn(
+                    self.current_level.level_number,
+                    C.EnemyType.KARDASHEV_ALIEN.value)
 
     def _draw_world_events(self) -> None:
         """Draw asteroids + UFOs, including the asteroid's telegraph streak."""
@@ -1244,6 +1260,9 @@ class GameEngine:
                     self.player.add_run_energy(gained)
                     if self.profile is not None:
                         self.profile.record_enemy_kill(
+                            lvl.level_number, enemy.enemy_type.value)
+                        # Asteroid hit also counts as an impact.
+                        self.profile.record_enemy_impact(
                             lvl.level_number, enemy.enemy_type.value)
                         self.profile.record_event_kill("asteroid")
                     lvl.enemies.remove(enemy)
@@ -1310,6 +1329,10 @@ class GameEngine:
             for enemy in lvl.enemies[:]:
                 if enemy.get_rect().colliderect(srect):
                     killed = enemy.take_damage(spark.damage)
+                    # Impact metric (v0.13.68): spark hits also count.
+                    if self.profile is not None:
+                        self.profile.record_enemy_impact(
+                            lvl.level_number, enemy.enemy_type.value)
                     if killed:
                         if enemy.quantum_bomb:
                             self._detonate_quantum(lvl)
@@ -1357,6 +1380,10 @@ class GameEngine:
             for enemy in lvl.enemies[:]:
                 if enemy.get_rect().colliderect(proj_rect):
                     killed = enemy.take_damage(self.player.damage_per_shot)
+                    # Impact metric (v0.13.68): hit landed, killed or not.
+                    if self.profile is not None:
+                        self.profile.record_enemy_impact(
+                            lvl.level_number, enemy.enemy_type.value)
                     # Aliens get a full-volume laser zap; standard enemies
                     # get a very quiet tick (per-key volume mult keeps the
                     # spam-prone sound subtle texture, not feedback noise).
@@ -1399,8 +1426,11 @@ class GameEngine:
             lvl.energy_earned += gained_each
             self.player.add_run_energy(gained_each)
             # Metrics: count each cleared enemy by type + special bucket.
+            # Quantum bombs both impact and kill in a single event.
             if self.profile is not None:
                 self.profile.record_enemy_kill(
+                    lvl.level_number, _e.enemy_type.value)
+                self.profile.record_enemy_impact(
                     lvl.level_number, _e.enemy_type.value)
                 self.profile.record_event_kill("quantum_bomb")
         lvl.enemies.clear()
@@ -1455,9 +1485,14 @@ class GameEngine:
         # economically (v0.13.67 fix).
         self.player.run_energy = 0
         self.player.bank_run(0)
-        # Metrics: count the death against the failed level.
+        # Metrics: record the death WITH the loadout the player died with
+        # so balance analysis can see when an upgrade was forced by
+        # necessity vs chosen (v0.13.68).
         if self.profile is not None and self.current_level is not None:
-            self.profile.record_death(self.current_level.level_number)
+            self.profile.record_death(
+                self.current_level.level_number,
+                tier=self.player.selected_tier.value,
+                attachment=self.player.attachment or "")
         self._save_profile()
         self._check_milestones()
         self._to(GameState.GAME_OVER)
