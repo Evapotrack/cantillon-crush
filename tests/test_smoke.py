@@ -17,7 +17,7 @@ from cantillon_crush.player import Player
 
 
 def test_version() -> None:
-    assert __version__ == "0.13.3"
+    assert __version__ == "0.13.4"
 
 
 def test_tier_config_completeness() -> None:
@@ -232,10 +232,12 @@ def test_skin_buying_is_explicit() -> None:
 
 
 def test_mewtwo_requires_all_others() -> None:
-    assert C.MEWTWO_KEY not in C.unlocked_skins(2999)
+    # Prices rebalanced v0.13.4 — Mewtwo now 50_000 (was 3_000).
+    mewtwo_cost = C.SKIN_COST[C.MEWTWO_KEY]
+    assert C.MEWTWO_KEY not in C.unlocked_skins(mewtwo_cost - 1)
     # at the top threshold every cheaper skin is already unlocked -> mewtwo too
-    assert C.MEWTWO_KEY in C.unlocked_skins(3000)
-    assert len(C.unlocked_skins(3000)) == len(C.SKINS)
+    assert C.MEWTWO_KEY in C.unlocked_skins(mewtwo_cost)
+    assert len(C.unlocked_skins(mewtwo_cost)) == len(C.SKINS)
 
 
 def test_skin_count_is_twelve() -> None:

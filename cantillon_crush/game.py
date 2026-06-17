@@ -104,6 +104,11 @@ class GameEngine:
         # overlay (Y/N) added 2026-06-17 (v0.13.3).
         self.tier_cursor: int = 0
         self.pending_unlock_confirm: bool = False
+        # Milestones cursor for arrow-key navigation (v0.13.4).
+        self.milestone_cursor: int = 0
+        # Quantum-bomb purple-flash timer (drawn over the play field for
+        # the duration; ticks down each frame). User request v0.13.4.
+        self._quantum_flash: float = 0.0
         self.title_elapsed: float = 0.0
         self.milestones_elapsed: float = 0.0
         # Toast queue — milestones can stack three deep when one run satisfies
@@ -460,6 +465,16 @@ class GameEngine:
                 self._to(GameState.MAIN_MENU)
             elif key == pygame.K_b:
                 self._buy_jekyll_survivor()
+            elif key in (pygame.K_LEFT, pygame.K_a):
+                self.milestone_cursor = max(0, self.milestone_cursor - 1)
+            elif key in (pygame.K_RIGHT, pygame.K_d):
+                self.milestone_cursor = min(
+                    len(C.MILESTONES) - 1, self.milestone_cursor + 1)
+            elif key in (pygame.K_UP, pygame.K_w):
+                self.milestone_cursor = max(0, self.milestone_cursor - 4)
+            elif key in (pygame.K_DOWN, pygame.K_s):
+                self.milestone_cursor = min(
+                    len(C.MILESTONES) - 1, self.milestone_cursor + 4)
             return True
 
         if s == GameState.SKIN_SELECT:
@@ -825,6 +840,8 @@ class GameEngine:
         assert self.current_level is not None and self.player is not None
         lvl = self.current_level
         self._level_elapsed += dt
+        if self._quantum_flash > 0:
+            self._quantum_flash = max(0.0, self._quantum_flash - dt)
         self.player.update(dt, C.BASE_WIDTH)
         for b in lvl.all_bankers():
             b.update(dt, C.BASE_WIDTH)
@@ -977,7 +994,8 @@ class GameEngine:
                         break
 
     def _detonate_quantum(self, lvl) -> None:
-        """Quantum Bomb: clear every enemy on screen (each counts) + freeze banker fire."""
+        """Quantum Bomb: clear every enemy on screen (each counts) + freeze
+        banker fire + trigger a brief screen-wide purple flash effect."""
         gained_each = C.energy_per_kill(lvl.level_number)
         for _e in lvl.enemies:
             lvl.energy_earned += gained_each
@@ -985,6 +1003,9 @@ class GameEngine:
         lvl.enemies.clear()
         for b in lvl.all_bankers():
             b.firing_pause_timer = C.QUANTUM_PAUSE_SECONDS
+        # Purple-flash effect runs for 0.6 seconds, peaking at the start
+        # and fading out. Drawn in _draw_level.
+        self._quantum_flash = 0.6
         self.show_message("QUANTUM BOMB!", 1.8)
 
     def _handle_player_enemy_collisions(self) -> None:
@@ -1168,245 +1189,394 @@ class GameEngine:
 
     def _draw_skin_select(self) -> None:
         sw, sh = self.screen.get_size()
-        self._center(self.font_med.render("Skins", True, C.BITCOIN_ORANGE), 32)
         assert self.profile is not None and self.player is not None
-        self._center(self.font_small.render(
-            f"Energy: {self.player.energy_current}    [arrows] move  [Space] buy/equip  [Backspace] default  [Esc] back",
-            True, (180, 180, 180)), 60)
         unlocked = self.profile.get_unlocked_skins()
-        cols = self.SKIN_COLS
-        # 12 main skins + 1 secret card (Stink'n Candle).
-        entries = [(k, n, c, False) for k, n, c in C.SKINS]
-        entries.append((C.SECRET_SKIN_KEY, C.SECRET_SKIN_NAME, 0, True))
-        n = len(entries)
-        card_w, card_h = 200, 180   # bumped 2026-06-17 for laptop UX
-        gap = 16
+
+        # ─── Header ────────────────────────────────────────────────────
+        title = self.font_big.render("Skins", True, C.BITCOIN_ORANGE)
+        self.screen.blit(title, title.get_rect(midtop=(sw // 2, 22)))
+        wallet = self.font_small.render(
+            f"Wallet: {self.player.energy_current} Energy",
+            True, (180, 220, 180))
+        self.screen.blit(wallet, wallet.get_rect(midtop=(sw // 2, 90)))
+
+        # ─── 4x3 grid of 12 main skins ────────────────────────────────
+        cols = 4
+        rows = 3
+        card_w, card_h = 170, 130
+        gap = 14
         grid_w = cols * card_w + (cols - 1) * gap
         start_x = (sw - grid_w) // 2
-        start_y = 90
-        for i, (key, name, cost, is_secret) in enumerate(entries):
+        start_y = 130
+        self._skin_card_rects: list[pygame.Rect] = []
+
+        # 13 entries total: 12 main + 1 secret.
+        entries = [(k, n, c, False) for k, n, c in C.SKINS]
+        entries.append((C.SECRET_SKIN_KEY, C.SECRET_SKIN_NAME, 0, True))
+
+        for i in range(len(C.SKINS)):
+            key, name, cost, _is_secret = entries[i]
             r, c = divmod(i, cols)
             x = start_x + c * (card_w + gap)
             y = start_y + r * (card_h + gap)
-            is_cursor = (i == self.skin_cursor)
-            is_unlocked = key in unlocked
-            is_equipped = (self.player.skin == key)
-            ccx = x + card_w // 2
+            rect = pygame.Rect(x, y, card_w, card_h)
+            self._skin_card_rects.append(rect)
+            self._draw_skin_card(rect, key, name, cost, unlocked,
+                                 is_secret=False, is_cursor=(i == self.skin_cursor))
 
-            # Background: binary-rain for the secret card, plain dark otherwise.
-            if is_secret:
-                rain = sprites.binary_rain_layer(
-                    card_w - 4, card_h - 4, self.milestones_elapsed,
-                    unlocked=is_unlocked)
-                self.screen.blit(rain, (x + 2, y + 2))
-            else:
-                pygame.draw.rect(self.screen, (30, 30, 38), (x, y, card_w, card_h))
+        # ─── Secret card row (full-width-ish, distinct treatment) ─────
+        secret_idx = len(C.SKINS)
+        secret_key, secret_name, _, _ = entries[secret_idx]
+        secret_w = 360
+        secret_h = 80
+        secret_x = (sw - secret_w) // 2
+        secret_y = start_y + rows * (card_h + gap) + 10
+        secret_rect = pygame.Rect(secret_x, secret_y, secret_w, secret_h)
+        self._skin_card_rects.append(secret_rect)
+        self._draw_skin_card(secret_rect, secret_key, secret_name, 0, unlocked,
+                             is_secret=True,
+                             is_cursor=(self.skin_cursor == secret_idx))
 
-            if is_secret:
-                border = (C.BITCOIN_ORANGE if is_cursor else
-                          (C.GOLD_YELLOW if is_equipped or not is_unlocked else C.WHITE))
-            else:
-                border = (C.BITCOIN_ORANGE if is_cursor else
-                          (C.GOLD_YELLOW if is_equipped else
-                           (C.WHITE if is_unlocked else (90, 90, 90))))
-            pygame.draw.rect(self.screen, border, (x, y, card_w, card_h),
-                             3 if is_cursor else 1)
-
-            if is_secret and not is_unlocked:
-                lock_icon = sprites.secret_locked_sprite(54)
-                self.screen.blit(lock_icon, lock_icon.get_rect(center=(ccx, y + 36)))
-                # Title band so text stays legible over the rain.
-                band = pygame.Surface((card_w - 6, 42), pygame.SRCALPHA)
-                band.fill((0, 0, 0, 215))
-                self.screen.blit(band, (x + 3, y + card_h - 48))
-                lk = self.font_small.render("LOCKED", True, C.GOLD_YELLOW)
-                self.screen.blit(lk, lk.get_rect(center=(ccx, y + card_h - 35)))
-                # Show the ridiculous-but-fair buyout price so the player
-                # always has *some* path to it without beating the secret level.
-                price_color = (C.GOLD_YELLOW
-                               if self.player.energy_current >= C.SECRET_SKIN_BUYOUT_ENERGY
-                               else (200, 160, 100))
-                pr = self.font_small.render(
-                    f"Buyout: {C.SECRET_SKIN_BUYOUT_ENERGY:,}", True, price_color)
-                self.screen.blit(pr, pr.get_rect(center=(ccx, y + card_h - 14)))
-            elif is_unlocked:
-                spr = pygame.transform.scale(sprites.skin_sprite(key), (56, 56))
-                self.screen.blit(spr, spr.get_rect(center=(ccx, y + 40)))
-                band = pygame.Surface((card_w - 6, 26), pygame.SRCALPHA)
-                band.fill((0, 0, 0, 210)) if is_secret else None
-                if is_secret:
-                    self.screen.blit(band, (x + 3, y + card_h - 32))
-                nm = self.font_small.render(name + (" *" if is_equipped else ""), True, C.WHITE)
-                self.screen.blit(nm, nm.get_rect(center=(ccx, y + card_h - 19)))
-            else:
-                ov = pygame.Surface((card_w - 4, card_h - 4), pygame.SRCALPHA)
-                ov.fill((0, 0, 0, 205))
-                self.screen.blit(ov, (x + 2, y + 2))
-                lk = self.font_small.render("LOCKED", True, (200, 80, 80))
-                self.screen.blit(lk, lk.get_rect(center=(ccx, y + 36)))
-                req = "all skins" if key == C.MEWTWO_KEY else f"{cost} Energy"
-                creq = self.font_small.render(req, True, (200, 200, 200))
-                self.screen.blit(creq, creq.get_rect(center=(ccx, y + 64)))
-
-        # Description of focused skin
+        # ─── Focused skin tagline + footer ────────────────────────────
         fkey, fname, _cost, _secret = entries[self.skin_cursor]
         desc = C.SKIN_DESC.get(fkey, "")
-        self._center(self.font_med.render(fname, True, C.BITCOIN_ORANGE), sh - 70)
-        self._wrap_text(desc, 60, sh - 48, sw - 120, (210, 210, 210), center_x=sw // 2)
+        tag_y = secret_y + secret_h + 18
+        if tag_y < sh - 50:
+            self._wrap_text(desc, 60, tag_y, sw - 120, (200, 200, 200),
+                            center_x=sw // 2)
+
+        # Adaptive footer.
+        is_unlocked = self.skin_cursor < len(C.SKINS) and \
+            C.SKIN_KEYS[self.skin_cursor] in unlocked
+        if self.skin_cursor == secret_idx:
+            is_unlocked = C.SECRET_SKIN_KEY in unlocked
+        if is_unlocked and self.player.skin != fkey:
+            action = "[Space] equip"
+        elif not is_unlocked:
+            action = "[Space] buy"
+        else:
+            action = ""
+        bits = ["arrows choose"]
+        if action:
+            bits.append(action)
+        bits.append("Backspace default")
+        bits.append("Esc back")
+        footer = "    ".join(bits)
+        self._center(self.font_small.render(footer, True, (160, 160, 160)),
+                     sh - 22)
+
+    def _draw_skin_card(self, rect: pygame.Rect, key: str, name: str,
+                        cost: int, unlocked_set, is_secret: bool,
+                        is_cursor: bool) -> None:
+        """Draw a single skin card — uniform layout, sprite always visible."""
+        assert self.player is not None
+        is_unlocked = key in unlocked_set
+        is_equipped = (self.player.skin == key)
+        x, y, w, h = rect.x, rect.y, rect.width, rect.height
+        ccx = x + w // 2
+
+        # Background.
+        if is_secret:
+            rain = sprites.binary_rain_layer(
+                w - 4, h - 4, self.milestones_elapsed, unlocked=is_unlocked)
+            self.screen.blit(rain, (x + 2, y + 2))
+        else:
+            bg = (50, 38, 18) if is_cursor else (28, 26, 36)
+            pygame.draw.rect(self.screen, bg, rect)
+
+        # Border (single clear state).
+        if is_cursor:
+            pygame.draw.rect(self.screen, C.BITCOIN_ORANGE, rect, 4)
+        elif is_equipped:
+            pygame.draw.rect(self.screen, C.GOLD_YELLOW, rect, 3)
+        elif is_unlocked:
+            pygame.draw.rect(self.screen, (190, 190, 190), rect, 2)
+        elif is_secret:
+            pygame.draw.rect(self.screen, C.GOLD_YELLOW, rect, 2)
+        else:
+            pygame.draw.rect(self.screen, (80, 80, 90), rect, 2)
+
+        if is_secret:
+            # Secret card layout: icon on the LEFT, name + state on the RIGHT.
+            icon_size = h - 16
+            icon_y = y + 8
+            if is_unlocked:
+                icon = pygame.transform.scale(
+                    sprites.skin_sprite(key), (icon_size, icon_size))
+            else:
+                icon = sprites.secret_locked_sprite(icon_size)
+            self.screen.blit(icon, (x + 8, icon_y))
+            tx = x + icon_size + 24
+            nm = self.font_med.render(name, True, C.STINKN_YELLOW)
+            self.screen.blit(nm, (tx, y + 12))
+            if is_equipped:
+                state_text = "EQUIPPED"
+                state_color = C.GOLD_YELLOW
+            elif is_unlocked:
+                state_text = "owned (Stink'n)"
+                state_color = (180, 230, 180)
+            else:
+                state_text = f"Buyout: {C.SECRET_SKIN_BUYOUT_ENERGY:,} Energy"
+                state_color = (C.GOLD_YELLOW
+                               if self.player.energy_current >= C.SECRET_SKIN_BUYOUT_ENERGY
+                               else (200, 160, 100))
+            st = self.font_small.render(state_text, True, state_color)
+            self.screen.blit(st, (tx, y + 50))
+            return
+
+        # Main grid card layout: sprite top-half, name + state bottom-half.
+        spr_size = 56
+        spr = pygame.transform.scale(sprites.skin_sprite(key), (spr_size, spr_size))
+        if not is_unlocked:
+            dim = pygame.Surface((spr_size, spr_size), pygame.SRCALPHA)
+            dim.fill((0, 0, 0, 150))
+            spr = spr.copy()
+            spr.blit(dim, (0, 0))
+        self.screen.blit(spr, spr.get_rect(center=(ccx, y + 38)))
+
+        name_color = C.WHITE if is_unlocked else (130, 130, 140)
+        nm = self.font_small.render(name, True, name_color)
+        if nm.get_width() > w - 12:
+            scale = (w - 12) / nm.get_width()
+            nm = pygame.transform.scale(
+                nm, (int(nm.get_width() * scale), int(nm.get_height() * scale)))
+        self.screen.blit(nm, nm.get_rect(center=(ccx, y + 82)))
+
+        # State line.
+        if is_equipped:
+            state_text = "EQUIPPED"
+            state_color = C.GOLD_YELLOW
+        elif is_unlocked:
+            state_text = "owned"
+            state_color = (180, 180, 180)
+        elif key == C.MEWTWO_KEY:
+            state_text = "all skins first"
+            state_color = (220, 180, 100)
+        else:
+            state_text = f"{cost} Energy"
+            state_color = (220, 180, 100)
+        st = self.font_small.render(state_text, True, state_color)
+        self.screen.blit(st, st.get_rect(center=(ccx, y + 108)))
 
     def _draw_attachment_select(self) -> None:
-        """Attachments screen: 3 cards, locked = LOCKED + cost, owned = OWNED + Equip."""
+        """3 attachment cards — same Currency-screen pattern: uniform cards,
+        single state line, focused-only description at bottom."""
         sw, sh = self.screen.get_size()
         assert self.profile is not None and self.player is not None
-        self._center(self.font_big.render("Attachments", True, C.BITCOIN_ORANGE), 60)
-        self._center(self.font_small.render(
-            f"Energy: {self.player.energy_current}    "
-            "Radiate sparks off your shots — each hits for a % of your ammo's damage.",
-            True, (200, 200, 200)), 102)
+        title = self.font_big.render("Attachments", True, C.BITCOIN_ORANGE)
+        self.screen.blit(title, title.get_rect(midtop=(sw // 2, 36)))
+        sub = self.font_small.render(
+            "Radiate sparks off your shots — each hits for a % of ammo damage.",
+            True, (200, 200, 200))
+        self.screen.blit(sub, sub.get_rect(midtop=(sw // 2, 100)))
+        wallet = self.font_small.render(
+            f"Wallet: {self.player.energy_current} Energy",
+            True, (180, 220, 180))
+        self.screen.blit(wallet, wallet.get_rect(midtop=(sw // 2, 128)))
 
-        cols = len(C.ATTACHMENTS)
-        card_w, card_h = 320, 320
+        # ─── 3 evenly-spaced cards ────────────────────────────────────
+        n = len(C.ATTACHMENTS)
         gap = 24
-        grid_w = cols * card_w + (cols - 1) * gap
-        start_x = (sw - grid_w) // 2
-        y = 140
+        card_w = min(280, (sw - 80 - (n - 1) * gap) // n)
+        card_h = 260
+        start_x = (sw - (n * card_w + (n - 1) * gap)) // 2
+        y = 180
+        self._att_card_rects: list[pygame.Rect] = []
 
-        for i, (key, name, cost, mult, _r, _t, _s, color, desc) in enumerate(C.ATTACHMENTS):
+        for i, (key, name, cost, mult, _r, _t, _s, _col, _desc) in enumerate(C.ATTACHMENTS):
             x = start_x + i * (card_w + gap)
+            rect = pygame.Rect(x, y, card_w, card_h)
+            self._att_card_rects.append(rect)
             is_cursor = (i == self.attachment_cursor)
             is_owned = key in self.player.owned_attachments
             is_equipped = (self.player.attachment == key)
-            border = C.BITCOIN_ORANGE if is_cursor else (
-                C.GOLD_YELLOW if is_equipped else (C.WHITE if is_owned else (90, 90, 100)))
-            pygame.draw.rect(self.screen, (28, 26, 36), (x, y, card_w, card_h))
-            pygame.draw.rect(self.screen, border, (x, y, card_w, card_h),
-                             3 if is_cursor else 1)
-            cx_card = x + card_w // 2
+            ccx = x + card_w // 2
 
-            # Demo sparks fanning out so the player sees what they're buying.
+            bg = (50, 38, 18) if is_cursor else (28, 26, 36)
+            pygame.draw.rect(self.screen, bg, rect)
+            if is_cursor:
+                pygame.draw.rect(self.screen, C.BITCOIN_ORANGE, rect, 4)
+            elif is_equipped:
+                pygame.draw.rect(self.screen, C.GOLD_YELLOW, rect, 3)
+            elif is_owned:
+                pygame.draw.rect(self.screen, (190, 190, 190), rect, 2)
+            else:
+                pygame.draw.rect(self.screen, (80, 80, 90), rect, 2)
+
+            # Spark preview row (fan of 5 sparks, dimmed if locked).
+            preview_y = y + 50
             for ang in (-50, -25, 0, 25, 50):
                 spark = sprites.attachment_spark_sprite(key, 40, ang)
-                rect = spark.get_rect(center=(cx_card + int(ang * 1.6), y + 110))
-                self.screen.blit(spark, rect)
+                if not is_owned:
+                    spark = spark.copy()
+                    dim = pygame.Surface(spark.get_size(), pygame.SRCALPHA)
+                    dim.fill((0, 0, 0, 120))
+                    spark.blit(dim, (0, 0))
+                self.screen.blit(spark, spark.get_rect(
+                    center=(ccx + int(ang * 1.6), preview_y)))
 
-            nm = self.font_med.render(name, True, color if is_owned else (220, 220, 220))
-            self.screen.blit(nm, nm.get_rect(center=(cx_card, y + 180)))
+            # Name + damage multiplier line.
+            name_color = C.WHITE if is_owned else (160, 160, 170)
+            nm = self.font_med.render(name, True, name_color)
+            if nm.get_width() > card_w - 16:
+                scale = (card_w - 16) / nm.get_width()
+                nm = pygame.transform.scale(
+                    nm, (int(nm.get_width() * scale), int(nm.get_height() * scale)))
+            self.screen.blit(nm, nm.get_rect(center=(ccx, y + 130)))
             mult_pct = f"{int(round(mult * 100))}% of ammo damage"
-            self.screen.blit(self.font_small.render(mult_pct, True, (200, 200, 120)),
-                             self.font_small.render(mult_pct, True, (200, 200, 120))
-                             .get_rect(center=(cx_card, y + 210)))
-            self._wrap_text(desc, x + 18, y + 232, card_w - 36, (200, 200, 200),
-                            center_x=cx_card)
+            mp = self.font_small.render(mult_pct, True, (200, 200, 120))
+            self.screen.blit(mp, mp.get_rect(center=(ccx, y + 165)))
 
-            # Status / cost line.
+            # State line.
             if is_equipped:
-                status = "EQUIPPED"
-                color_status = C.GOLD_YELLOW
+                state_text = "EQUIPPED"
+                state_color = C.GOLD_YELLOW
             elif is_owned:
-                status = "[Space] equip"
-                color_status = C.WHITE
+                state_text = "owned"
+                state_color = (180, 180, 180)
             else:
-                status = f"LOCKED — {cost} Energy"
-                color_status = (220, 160, 100) if self.player.energy_current >= cost else (200, 100, 100)
-            ss = self.font_small.render(status, True, color_status)
-            self.screen.blit(ss, ss.get_rect(center=(cx_card, y + card_h - 16)))
+                state_text = f"{cost} Energy"
+                state_color = (C.GOLD_YELLOW
+                               if self.player.energy_current >= cost
+                               else (220, 180, 100))
+            st = self.font_med.render(state_text, True, state_color)
+            self.screen.blit(st, st.get_rect(center=(ccx, y + card_h - 36)))
 
-        equipped_name = (C.ATTACHMENT_NAME[self.player.attachment]
-                         if self.player.attachment else "(none)")
-        self._center(self.font_small.render(
-            f"Equipped: {equipped_name}    "
-            "[arrows] move  [Space] buy/equip  [Backspace] remove  [Esc] back",
-            True, (180, 180, 180)), sh - 28)
+        # ─── Focused-only description at the bottom ──────────────────
+        focused = C.ATTACHMENTS[self.attachment_cursor]
+        focused_key, _, _, _, _, _, _, _, focused_desc = focused
+        desc_y = y + card_h + 20
+        self._wrap_text(focused_desc, 60, desc_y, sw - 120,
+                        (200, 200, 200), center_x=sw // 2)
+
+        # ─── Adaptive footer ─────────────────────────────────────────
+        is_owned = focused_key in self.player.owned_attachments
+        is_equipped = (self.player.attachment == focused_key)
+        if is_equipped:
+            action = ""
+        elif is_owned:
+            action = "[Space] equip"
+        else:
+            action = "[Space] buy"
+        bits = ["←/→ choose"]
+        if action:
+            bits.append(action)
+        bits.append("Backspace remove")
+        bits.append("Esc back")
+        self._center(self.font_small.render("    ".join(bits), True, (160, 160, 160)),
+                     sh - 24)
 
     def _draw_milestones(self) -> None:
         sw, sh = self.screen.get_size()
         assert self.profile is not None and self.player is not None
-
-        # Stink'n logo at the top, with "In Honor of" header above the candles.
-        # Center the logo near the top, accounting for its full height so
-        # nothing clips off-screen (closes code-review #2 — the logo grew
-        # ~85% taller in v0.9.0 but the y center stayed at 52).
-        logo = sprites.stinkn_logo(min(280, sw - 80))
-        logo_y = logo.get_height() // 2 + 12
-        self.screen.blit(logo, logo.get_rect(center=(sw // 2, logo_y)))
-        hdr = self.font_small.render(
-            "Milestones — In Honor of Stink'n", True, C.STINKN_YELLOW)
-        self.screen.blit(hdr, hdr.get_rect(center=(sw // 2, logo.get_height() + 18)))
-
+        self.milestone_cursor = max(0, min(
+            len(C.MILESTONES) - 1, self.milestone_cursor))
         met = set(self.profile.milestones_met)
-        # 4-column grid of milestone cards.
-        cols = 4
-        n = len(C.MILESTONES)
-        rows = (n + cols - 1) // cols
-        card_w, card_h = 220, 150
-        gap_x, gap_y = 16, 14
-        grid_w = cols * card_w + (cols - 1) * gap_x
-        start_x = (sw - grid_w) // 2
-        start_y = logo.get_height() + 50
 
-        # Pre-render the animated binary-rain layer ONCE per frame for the
-        # secret-level card (used twice: locked + unlocked never both shown,
-        # but the size + state is the same).
+        # ─── Header: Stink'n logo (now transparent-bg) ────────────────
+        logo = sprites.stinkn_logo(min(220, sw - 100))
+        logo_y = 8
+        self.screen.blit(logo, logo.get_rect(midtop=(sw // 2, logo_y)))
+        hdr_y = logo_y + logo.get_height() + 6
+        hdr = self.font_small.render(
+            "MILESTONES — In Honor of Stink'n", True, C.STINKN_YELLOW)
+        self.screen.blit(hdr, hdr.get_rect(midtop=(sw // 2, hdr_y)))
+
+        # ─── 4x3 grid of compact milestone cards ──────────────────────
+        cols = 4
+        card_w, card_h = 200, 110
+        gap = 12
+        grid_w = cols * card_w + (cols - 1) * gap
+        start_x = (sw - grid_w) // 2
+        start_y = hdr_y + 36
+
+        # Pre-render binary rain once per frame for any secret-card slot.
         rain_locked = sprites.binary_rain_layer(
             card_w - 4, card_h - 4, self.milestones_elapsed, unlocked=False)
         rain_unlocked = sprites.binary_rain_layer(
             card_w - 4, card_h - 4, self.milestones_elapsed, unlocked=True)
 
-        for i, (key, title, desc, strain, kind, _thr) in enumerate(C.MILESTONES):
+        for i, (key, title, _desc, strain, kind, _thr) in enumerate(C.MILESTONES):
             r, c = divmod(i, cols)
-            x = start_x + c * (card_w + gap_x)
-            y = start_y + r * (card_h + gap_y)
+            x = start_x + c * (card_w + gap)
+            y = start_y + r * (card_h + gap)
             unlocked = key in met
             is_secret = (kind == "secret_completed")
+            is_cursor = (i == self.milestone_cursor)
 
-            # Card background. Secret-level card uses the binary-rain layer
-            # behind the icon; everything else gets a plain dark panel.
+            # Card background.
             if is_secret:
                 rain = rain_unlocked if unlocked else rain_locked
                 self.screen.blit(rain, (x + 2, y + 2))
             else:
-                pygame.draw.rect(self.screen, (28, 24, 34), (x, y, card_w, card_h))
+                bg = (50, 38, 18) if is_cursor else (28, 24, 34)
+                pygame.draw.rect(self.screen, bg, (x, y, card_w, card_h))
 
-            border = C.STINKN_YELLOW if unlocked else (90, 90, 100)
-            if is_secret:
-                border = C.GOLD_YELLOW if not unlocked else C.BITCOIN_ORANGE
-            pygame.draw.rect(self.screen, border, (x, y, card_w, card_h),
-                             3 if unlocked else 1)
+            # Single clear border state.
+            if is_cursor:
+                pygame.draw.rect(self.screen, C.BITCOIN_ORANGE,
+                                 (x, y, card_w, card_h), 4)
+            elif is_secret:
+                col = C.GOLD_YELLOW if not unlocked else C.BITCOIN_ORANGE
+                pygame.draw.rect(self.screen, col,
+                                 (x, y, card_w, card_h), 3 if unlocked else 2)
+            elif unlocked:
+                pygame.draw.rect(self.screen, C.STINKN_YELLOW,
+                                 (x, y, card_w, card_h), 3)
+            else:
+                pygame.draw.rect(self.screen, (80, 80, 90),
+                                 (x, y, card_w, card_h), 2)
 
-            # Icon: locked secret = gold "?", unlocked secret = Orange Lambo,
-            # every other milestone = its strain candle (greyed if locked).
-            icon_size = 80
-            cx_card = x + card_w // 2
+            # Icon (left side) + title (right side).
+            icon_size = card_h - 24
+            icon_y = y + 12
             if is_secret and not unlocked:
                 icon = sprites.secret_locked_sprite(icon_size)
             else:
                 icon = sprites.candle_sprite(strain, icon_size)
                 if not unlocked:
                     overlay = pygame.Surface((icon_size, icon_size), pygame.SRCALPHA)
-                    overlay.fill((0, 0, 0, 170))
+                    overlay.fill((0, 0, 0, 150))
                     icon = icon.copy()
                     icon.blit(overlay, (0, 0))
-            self.screen.blit(icon, icon.get_rect(center=(cx_card, y + 50)))
+            self.screen.blit(icon, (x + 10, icon_y))
 
-            # Title band — solid dark behind the text so it stays legible even
-            # over the binary-rain animation on the secret card.
-            band_h = 28
-            band = pygame.Surface((card_w - 6, band_h), pygame.SRCALPHA)
-            band.fill((0, 0, 0, 200))
-            self.screen.blit(band, (x + 3, y + card_h - band_h - 3))
-            title_color = C.STINKN_YELLOW if unlocked else (170, 170, 175)
+            # Title + status to the right of the icon, stacked.
+            tx = x + icon_size + 22
+            tw = card_w - (icon_size + 30)
+            title_color = (C.STINKN_YELLOW if unlocked
+                           else (160, 160, 170))
             t = self.font_small.render(title, True, title_color)
-            self.screen.blit(t, t.get_rect(center=(cx_card, y + card_h - band_h // 2 - 3)))
+            if t.get_width() > tw:
+                scale = tw / t.get_width()
+                t = pygame.transform.scale(
+                    t, (int(t.get_width() * scale), int(t.get_height() * scale)))
+            self.screen.blit(t, (tx, y + 24))
+            status_text = "MET" if unlocked else "—"
+            status_color = C.GOLD_YELLOW if unlocked else (120, 120, 130)
+            st = self.font_small.render(status_text, True, status_color)
+            self.screen.blit(st, (tx, y + card_h - 30))
 
-        # Footer with totals + the Jekyll buyout hint.
+        # ─── Focused milestone detail panel + adaptive footer ─────────
+        focused = C.MILESTONES[self.milestone_cursor]
+        f_key, f_title, f_desc, _f_strain, _f_kind, _f_thr = focused
+        detail_y = start_y + 3 * (card_h + gap) + 18
+        if detail_y < sh - 80:
+            t = self.font_med.render(f_title, True, C.BITCOIN_ORANGE)
+            self.screen.blit(t, t.get_rect(midtop=(sw // 2, detail_y)))
+            self._wrap_text(f_desc, 80, detail_y + 38, sw - 160,
+                            (210, 210, 210), center_x=sw // 2)
+
+        # Adaptive footer.
         secret_done = self.profile.settings.get("secret_completed", False)
-        if secret_done:
-            buyout_hint = ""
-        else:
-            buyout_hint = f"   [B] Buy Jekyll Survivor: {C.SECRET_BUYOUT_ENERGY:,} Energy"
-        foot = (f"Met: {len(met)}/{len(C.MILESTONES)}    "
-                f"Lifetime Energy: {self.player.energy_lifetime}{buyout_hint}    [Esc] back")
-        self._center(self.font_small.render(foot, True, (200, 200, 200)), sh - 22)
+        bits = [f"Met: {len(met)}/{len(C.MILESTONES)}",
+                f"Lifetime Energy: {self.player.energy_lifetime}",
+                "arrows browse"]
+        if not secret_done:
+            bits.append(f"[B] Buy Jekyll Survivor: {C.SECRET_BUYOUT_ENERGY:,}")
+        bits.append("Esc back")
+        self._center(self.font_small.render("    ".join(bits), True, (170, 170, 170)),
+                     sh - 22)
 
     def _draw_info(self) -> None:
         sw, sh = self.screen.get_size()
@@ -1736,6 +1906,18 @@ class GameEngine:
             spr = sprites.attachment_spark_sprite(spark.attachment, 18, spark.angle)
             self.screen.blit(spr, spr.get_rect(center=(int(spark.x), int(spark.y))))
         self.player.draw(self.screen)
+        # Quantum-bomb purple-flash screen effect: peaks at start,
+        # fades out over 0.6s. Drawn AFTER everything so it veils the
+        # whole play field briefly. Two stacked passes for richer color.
+        if self._quantum_flash > 0:
+            t = self._quantum_flash / 0.6   # 1.0 -> 0.0
+            sw_, sh_ = self.screen.get_size()
+            outer = pygame.Surface((sw_, sh_), pygame.SRCALPHA)
+            outer.fill((160, 70, 220, int(160 * t)))
+            self.screen.blit(outer, (0, 0))
+            inner = pygame.Surface((sw_, sh_), pygame.SRCALPHA)
+            inner.fill((255, 200, 255, int(80 * t)))
+            self.screen.blit(inner, (0, 0), special_flags=pygame.BLEND_RGBA_ADD)
         self._draw_hud()
 
     def _draw_hud(self) -> None:

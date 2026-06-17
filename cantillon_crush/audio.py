@@ -47,7 +47,8 @@ GAMEPLAY_VOLUME = 0.45  # slightly quieter so SFX (planned) can sit on top
 # specify how many seconds to skip before the loop starts. Applies to
 # gameplay tracks only (the menu theme always starts at 0:00).
 _LEVEL_AUDIO_OFFSET: dict[int, float] = {
-    1: 11.0,   # L1 cowrie track has a slow ~11s intro; skip into the groove
+    1: 11.0,   # L1 cowrie track has a slow ~11s intro
+    8: 5.0,    # L8 Federal Reserve — skip the first 5s
 }
 
 

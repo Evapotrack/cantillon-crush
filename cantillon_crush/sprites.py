@@ -139,7 +139,29 @@ def player_sprite(tier: C.Tier, powerup: bool = False) -> pygame.Surface:
         _SPRITE_CACHE[key] = surf
         return surf
 
-    # Silver / Gold / Bitcoin: ship-shape (triangle) with tier color
+    # Gold tier: gold bar (user request 2026-06-17 — was a triangle ship).
+    # A stubby rectangular ingot with bevelled top, "Au" stamp, soft hot
+    # edge so it reads as metal not paper.
+    if tier == C.Tier.GOLD:
+        bar = pygame.Rect(4, 10, w - 8, h - 18)
+        # Bevelled trapezoid top, then the body rect under it.
+        pygame.draw.polygon(surf, (255, 220, 90), [
+            (8, 12), (w - 8, 12), (w - 12, 16), (12, 16),
+        ])
+        pygame.draw.rect(surf, color, bar)
+        # Darker bottom shade.
+        pygame.draw.rect(surf, (170, 130, 20), (4, h - 14, w - 8, 6))
+        # Hot specular highlight along the upper edge.
+        pygame.draw.line(surf, (255, 250, 200), (8, 18), (w - 8, 18), 1)
+        # Outline.
+        pygame.draw.rect(surf, (100, 75, 10), bar, 2)
+        # "Au" stamp centered.
+        _draw_letter(surf, "Au", (60, 40, 8), (cx, h - 18), size=16)
+        surf = pygame.transform.smoothscale(surf, (PLAYER_W, PLAYER_H))
+        _SPRITE_CACHE[key] = surf
+        return surf
+
+    # Silver / Bitcoin: ship-shape (triangle) with tier color
     points = [(cx, 6), (6, h - 6), (w - 6, h - 6)]
     pygame.draw.polygon(surf, color, points)
     cockpit_color = tuple(max(0, c - 60) for c in color[:3])
@@ -148,7 +170,6 @@ def player_sprite(tier: C.Tier, powerup: bool = False) -> pygame.Surface:
 
     label = {
         C.Tier.SILVER: "Ag",
-        C.Tier.GOLD: "Au",
         C.Tier.BITCOIN: "B",
     }[tier]
     _draw_letter(surf, label, C.WHITE, (cx, h - 18), size=16)
@@ -1387,6 +1408,26 @@ def _stinkn_logo_path():
     return None
 
 
+def _strip_white_background(img: pygame.Surface,
+                            threshold: int = 235) -> pygame.Surface:
+    """Make near-white pixels transparent so a JPEG logo can sit on any bg.
+
+    Walks every pixel once; any (R, G, B) where all three channels are >=
+    threshold gets alpha = 0. Slightly faster than per-channel checks while
+    still cleaning up the typical white-cardstock backgrounds in scanned
+    brand assets. Cheap because logos are small (~200-400 px wide) and the
+    result is cached by the caller.
+    """
+    out = img.copy().convert_alpha()
+    w, h = out.get_size()
+    for x in range(w):
+        for y in range(h):
+            r, g, b, _ = out.get_at((x, y))
+            if r >= threshold and g >= threshold and b >= threshold:
+                out.set_at((x, y), (r, g, b, 0))
+    return out
+
+
 def stinkn_logo(width: int = 360) -> pygame.Surface:
     """Return the Stink'n logo: the real image if supplied, else a drawn fallback.
 
@@ -1401,6 +1442,11 @@ def stinkn_logo(width: int = 360) -> pygame.Surface:
     if path is not None:
         try:
             img = pygame.image.load(str(path)).convert_alpha()
+            # JPEGs don't carry alpha — color-key any near-white pixels to
+            # transparent so the brand art sits on the screen background
+            # without a white box around it (fix per user request 2026-06-17).
+            if path.suffix.lower() in (".jpg", ".jpeg"):
+                img = _strip_white_background(img)
             scale = width / img.get_width()
             img = pygame.transform.smoothscale(
                 img, (width, int(img.get_height() * scale)))

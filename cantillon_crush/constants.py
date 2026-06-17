@@ -204,19 +204,23 @@ def unlocked_levels(highest_completed: int) -> list[int]:
 #
 # (key, display_name, energy_cost). Pixel caricatures.
 # MewTwo is special: only unlocks after every other skin is unlocked.
+# Skin costs rebalanced 2026-06-17 (v0.13.4) upward so unlocks feel earned.
+# Old 25-3000 was trivial in the new economy (L1 gives ~150 Energy/run).
+# New curve: 200 -> 50000 across 12 skins. Cheapest = ~1-2 L1 runs;
+# Mewtwo at 50k sits between the top attachment (50k) and Laser tier (70k).
 SKINS = [
-    ("pirate", "Pirate", 25),
-    ("miner", "Gold Miner", 60),
-    ("cypherpunk", "Cypherpunk", 120),
-    ("satoshi", "Laser-Eye Satoshi", 200),
-    ("spiderman", "Web Slinger", 300),
-    ("shrek", "Swamp Ogre", 450),
-    ("chief", "Spartan", 650),
-    ("zombie", "Zombie", 900),
-    ("astronaut", "Astronaut", 1200),
-    ("jesus", "Laser-Eye Messiah", 1600),
-    ("ash", "Ash Ketchup", 2100),
-    ("mewtwo", "MewToo", 3000),
+    ("pirate", "Pirate", 200),
+    ("miner", "Gold Miner", 500),
+    ("cypherpunk", "Cypherpunk", 1200),
+    ("satoshi", "Laser-Eye Satoshi", 2500),
+    ("spiderman", "Web Slinger", 4000),
+    ("shrek", "Swamp Ogre", 6000),
+    ("chief", "Spartan", 9000),
+    ("zombie", "Zombie", 13000),
+    ("astronaut", "Astronaut", 18000),
+    ("jesus", "Laser-Eye Messiah", 25000),
+    ("ash", "Ash Ketchup", 35000),
+    ("mewtwo", "MewToo", 50000),
 ]
 
 MEWTWO_KEY = "mewtwo"
@@ -374,8 +378,8 @@ LASER_PIERCE_MAX = 5  # max enemies penetrated per beam-shot
 # Orange-glow power-up
 # ─────────────────────────────────────────────────────────────────────────────
 
-POWERUP_DURATION_SECONDS = 7.0   # how long the orange-laser mode lasts
-POWERUP_MAX_SHOTS = 15           # OR cap on shots, whichever expires first
+POWERUP_DURATION_SECONDS = 10.0  # how long the orange-laser mode lasts (was 7s)
+POWERUP_MAX_SHOTS = 22           # OR cap on shots, whichever expires first (was 15)
 POWERUP_MIN_LEVEL = 2            # orange-glow power-up dollars first appear at level 2
 POWERUP_GLOW_PROBABILITY = 0.018 # ~1.8% chance per spawn — infrequent rare treat
 POWERUP_DAMAGE = 999             # orange laser = insta-kill (most powerful, but brief)

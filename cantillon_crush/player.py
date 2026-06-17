@@ -249,6 +249,12 @@ class Player:
             return True
         self.lives -= 1
         self.invuln_time = C.PLAYER_INVULN_AFTER_HIT
+        # Damage cancels the orange-laser power-up immediately (user request
+        # 2026-06-17 v0.13.4) — the power-up is a treat, not a damage shield.
+        if self.powerup_active:
+            self.powerup_active = False
+            self.powerup_time_remaining = 0.0
+            self.powerup_shots_remaining = 0
         return self.lives > 0
 
     # ─── Earning / banking ───────────────────────────────────────────────
