@@ -211,7 +211,10 @@ STANDARD_HP_GROWTH_PER_LEVEL = 0.09
 # Laser block also half-strength.
 LASER_BLOCK_HP_BONUS_MULT = 3.0
 LASER_BLOCK_SPAWN_FLOOR = 0.14
-LASER_BLOCK_COUNT_MULT = 1.80
+# v0.13.55: count mult 1.80 -> 1.40 after L15 "too many enemies" report.
+# L15: 387 -> 301 enemies. Density still up vs standard but no longer
+# crushing for the start of the Laser block.
+LASER_BLOCK_COUNT_MULT = 1.40
 LASER_BLOCK_BANKER_MULT = 1.40
 LASER_BLOCK_LASER_PIERCE = 1   # no multi-hit in the Laser block
 # v0.13.45: standard lives dropped to 2, so the laser block goes to 1.
