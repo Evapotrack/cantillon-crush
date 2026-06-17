@@ -1819,17 +1819,21 @@ def attachment_spark_sprite(attachment_key: str, size: int = 18,
                                     [(node_x, node_y), (ltx, lty), (lx, ly),
                                      (tx, ty), (rx, ry), (rtx, rty)], 1)
 
-            # Seven leaflets: angles in radians, length + width scale per slot.
-            #   center leaflet (a=0) is longest, outer pairs shorter.
+            # Nine leaflets fanning across ~240° (was 7 across ~172°) so
+            # the silhouette reads as a fuller, rounder traditional fan
+            # leaf instead of a vertical sliver (v0.13.59 user request).
+            # Leaflets overlap slightly at the base to look dense.
             spec = [
-                (0.0,   f(0.48), f(0.10)),   # central
-                (-0.55, f(0.42), f(0.09)),   # inner pair
-                ( 0.55, f(0.42), f(0.09)),
-                (-1.05, f(0.34), f(0.08)),   # mid pair
-                ( 1.05, f(0.34), f(0.08)),
-                (-1.50, f(0.24), f(0.07)),   # outer pair (almost horizontal)
-                ( 1.50, f(0.24), f(0.07)),
-            ]
+                (0.0,    f(0.50), f(0.12)),   # central (taller + wider)
+                (-0.45,  f(0.46), f(0.11)),   # inner pair
+                ( 0.45,  f(0.46), f(0.11)),
+                (-0.90,  f(0.40), f(0.10)),   # mid pair
+                ( 0.90,  f(0.40), f(0.10)),
+                (-1.35,  f(0.32), f(0.09)),   # outer pair
+                ( 1.35,  f(0.32), f(0.09)),
+                (-1.75,  f(0.24), f(0.08)),   # tip pair (pointing below
+                ( 1.75,  f(0.24), f(0.08)),   #   horizontal — completes
+            ]                                  #   the round shape)
             # Draw outer-first so the central leaflet sits on top.
             for a, length, width in sorted(spec, key=lambda t: -abs(t[0])):
                 draw_leaflet(a, length, width)

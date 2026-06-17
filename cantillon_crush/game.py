@@ -367,11 +367,9 @@ class GameEngine:
             spawn_interval = max(
                 floor, (ENEMY_SPAWN_INTERVAL_BASE - (level_number - 1) * 0.10)
                 / C.GLOBAL_DIFFICULTY_MULT)
-            # v0.13.58: bumped 65+10L -> 70+11L after L6 too-easy report
-            # (player picked up Cannabis Leaves attachment which adds
-            # ~50% effective DPS; level needs to keep pace).
-            # L1: 75 -> 81, L6: 125 -> 136, L17: 235 -> 257.
-            enemies_to_spawn = int(70 + level_number * 11)
+            # v0.13.59: bumped 70+11L -> 75+12L after L7 still slightly
+            # too easy. L1: 81 -> 87, L7: 147 -> 159, L17: 257 -> 279.
+            enemies_to_spawn = int(75 + level_number * 12)
             enemies_to_spawn = int(enemies_to_spawn
                                     * C.laser_block_setting(level_number, "count_mult", 1.0))
             # Kardashev bonus level (L18): roughly double the spawn density
@@ -2365,11 +2363,11 @@ class GameEngine:
         # World events (asteroid + UFO) — drawn over enemies, under HUD.
         self._draw_world_events()
         # Radiating attachment sparks (cannabis leaves / energy swords /
-        # pirate cutlasses). Render size bumped 18 -> 26 in v0.13.58 so
-        # the detailed leaf / sword sprites are actually readable at
+        # pirate cutlasses). Render size bumped 26 -> 32 in v0.13.59 so
+        # the now-fuller 9-leaflet cannabis fan + swords read cleanly at
         # gameplay distance.
         for spark in lvl.sparks:
-            spr = sprites.attachment_spark_sprite(spark.attachment, 26, spark.angle)
+            spr = sprites.attachment_spark_sprite(spark.attachment, 32, spark.angle)
             self.screen.blit(spr, spr.get_rect(center=(int(spark.x), int(spark.y))))
         self.player.draw(self.screen)
         # Quantum-bomb purple-flash screen effect: peaks at start,
@@ -2408,6 +2406,16 @@ class GameEngine:
             firing += f" + {C.ATTACHMENT_NAME[self.player.attachment]}"
         eq = self.font_small.render(firing, True, (200, 200, 100))
         self.screen.blit(eq, (10, 34))
+        # Profile name in the left HUD column so the player can see whose
+        # run is in progress at a glance (v0.13.59). Guest profiles get a
+        # subtle tag so the no-save state isn't surprising at run-end.
+        if self.profile is not None:
+            pname = self.profile.username
+            if getattr(self.profile, "is_guest", False):
+                pname += " (guest)"
+            pn = self.font_small.render(
+                f"Player: {pname}", True, (150, 200, 170))
+            self.screen.blit(pn, (10, 58))
         if self.player.powerup_active:
             pu = self.font_small.render(f"ORANGE LASER {self.player.powerup_time_remaining:.1f}s", True, C.BITCOIN_ORANGE)
             self.screen.blit(pu, (sw // 2 - pu.get_width() // 2, 34))
