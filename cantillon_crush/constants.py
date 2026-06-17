@@ -167,7 +167,10 @@ SECRET_LEVEL_NAME = "The Creature from Jekyll Island"
 SECRET_LEVEL_EMBLEM = "jekyll"
 # SECRET_LEVEL_BANKERS is populated below, after BankerArchetype is defined.
 SECRET_POWERUP_PROBABILITY_MULT = 4.0     # orange laser dollars appear ~4x as often
-SECRET_QUANTUM_PROBABILITY_MULT = 4.0     # quantum bombs appear ~4x as often
+# Quantum bombs cleared the field too readily at 4x — at ~488 spawns
+# (v0.13.14 secret-level count) that worked out to ~15 screen-clears per
+# run. Pulled to 0.5x so they're a rarer treat than even a standard level.
+SECRET_QUANTUM_PROBABILITY_MULT = 0.5
 # v0.13.14: secret level was clearable in one pass with Laser ammo — bumped
 # HP across the board so even top-tier ammo has to work for the kills.
 # Multiplied onto each enemy's base hp at spawn time inside the secret level.

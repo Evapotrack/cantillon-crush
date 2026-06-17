@@ -17,7 +17,7 @@ from cantillon_crush.player import Player
 
 
 def test_version() -> None:
-    assert __version__ == "0.13.14"
+    assert __version__ == "0.13.15"
 
 
 def test_tier_config_completeness() -> None:
@@ -383,7 +383,9 @@ def test_secret_level_constants() -> None:
     assert C.SECRET_LEVEL_NUMBER == 99
     assert len(C.SECRET_LEVEL_BANKERS) == 3
     assert C.SECRET_POWERUP_PROBABILITY_MULT > 1
-    assert C.SECRET_QUANTUM_PROBABILITY_MULT > 1
+    # v0.13.15: quantum-bomb spawn rate intentionally pulled below 1.0 so
+    # the secret level isn't trivially cleared by screen-clear specials.
+    assert C.SECRET_QUANTUM_PROBABILITY_MULT < 1
 
 
 def test_triple_crown_requires_all_skins_levels_ammo() -> None:
