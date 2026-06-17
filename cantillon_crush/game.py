@@ -999,10 +999,11 @@ class GameEngine:
             self._complete_level()
 
     def _apply_secret_hp_scaling(self, lvl: Level, enemy) -> None:
-        """Apply per-level enemy HP multipliers. Hard levels (Kardashev L18
-        bonus + Jekyll L99 secret) use their dedicated mults; standard
-        levels above the growth-start level use the standard curve so
-        new-ammo blocks aren't trivialized. Skips scatter orbs."""
+        """Apply per-level enemy HP + speed multipliers. Hard levels
+        (Kardashev L18 bonus + Jekyll L99 secret) use their dedicated
+        mults; standard levels above the growth-start level use the
+        standard curve. The Laser block also speeds enemies up to force
+        positional play. Skips scatter orbs."""
         if enemy.enemy_type == C.EnemyType.KARDASHEV_SCATTER:
             return
         if lvl.is_secret:
@@ -1011,9 +1012,10 @@ class GameEngine:
             mult = C.KARDASHEV_LEVEL_ENEMY_HP_MULT
         else:
             mult = C.standard_level_hp_mult(lvl.level_number)
-            if mult <= 1.0:
-                return
-        enemy.hp = max(1, int(round(enemy.hp * mult)))
+        if mult > 1.0:
+            enemy.hp = max(1, int(round(enemy.hp * mult)))
+        if lvl.level_number in C.LASER_BLOCK_LEVELS:
+            enemy.speed_modifier *= C.LASER_BLOCK_ENEMY_SPEED_MULT
 
     def _spawn_alien_scatter(self, alien: KardashevAlien) -> None:
         """Discharge the alien's charged blast: a downward fan of scatter orbs."""
@@ -1046,6 +1048,11 @@ class GameEngine:
             speed = C.ATTACHMENT_SPEED.get(a, 240.0)
             lifetime = C.ATTACHMENT_LIFETIME.get(a, 0.6)
             damage = self.player.attachment_spark_damage()
+            # Laser block halves spark damage so Pirate Sword stops being a
+            # passive 70 DPS rain on top of the main fire.
+            if self.current_level.level_number in C.LASER_BLOCK_LEVELS:
+                damage = max(1, int(round(
+                    damage * C.LASER_BLOCK_SPARK_DAMAGE_MULT)))
             # Fan: one spark to each side, alternating angle.
             for sgn in (-1.0, 1.0):
                 ang = sgn * (35 + random.uniform(-15, 15))  # degrees from vertical

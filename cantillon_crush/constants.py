@@ -202,18 +202,21 @@ STANDARD_HP_GROWTH_PER_LEVEL = 0.09
 #   * a tighter spawn-interval floor (0.28s vs the 0.40s used elsewhere)
 #     since the standard formula was capping out at 0.40s by L14 and the
 #     screen never got dense enough to overwhelm Bitcoin+Pirate
-# v0.13.33: numbers-only buffs weren't landing because Laser pierce-5 +
-# Pirate sparks let one Laser shot hit 5 enemies = effective ~250 DPS in
-# a tight line. The fix isn't more HP — it's reducing the player's
-# clear-everything sweep. Cut Laser pierce, lives, and invuln in the
-# Laser block so mistakes punish hard.
-LASER_BLOCK_HP_BONUS_MULT = 2.0
+# v0.13.36: still too easy on Laser+Pirate after v0.13.33. Going big —
+# HP bonus jumped to 3.0x (L17 hyperinflation 25 HP / 3 Laser shots even
+# at pierce-1), pierce dropped to 1 (Laser can no longer multi-hit at
+# all in the block), and a 1.4x enemy speed multiplier so the player
+# has to track and dodge instead of camp-and-spray. Spark damage in the
+# Laser block also half-strength.
+LASER_BLOCK_HP_BONUS_MULT = 3.0
 LASER_BLOCK_SPAWN_FLOOR = 0.14
 LASER_BLOCK_COUNT_MULT = 1.80
 LASER_BLOCK_BANKER_MULT = 1.40
-LASER_BLOCK_LASER_PIERCE = 2   # Laser pierces only 2 enemies (vs 5 elsewhere)
-LASER_BLOCK_LIVES = 2          # 2 lives instead of 3
-LASER_BLOCK_INVULN = 0.8       # 0.8s instead of 1.5s after a hit
+LASER_BLOCK_LASER_PIERCE = 1   # no multi-hit in the Laser block
+LASER_BLOCK_LIVES = 2
+LASER_BLOCK_INVULN = 0.8
+LASER_BLOCK_ENEMY_SPEED_MULT = 1.40  # 40% faster enemies
+LASER_BLOCK_SPARK_DAMAGE_MULT = 0.5  # attachments deal half damage
 LASER_BLOCK_LEVELS = range(15, 18)  # L15, L16, L17
 
 
