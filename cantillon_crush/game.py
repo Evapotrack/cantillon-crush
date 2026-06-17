@@ -977,8 +977,10 @@ class GameEngine:
             self._complete_level()
 
     def _apply_secret_hp_scaling(self, lvl: Level, enemy) -> None:
-        """Apply per-level HP multipliers for hard levels (Kardashev L18
-        bonus + Jekyll L99 secret). Skips scatter orbs (already glass)."""
+        """Apply per-level enemy HP multipliers. Hard levels (Kardashev L18
+        bonus + Jekyll L99 secret) use their dedicated mults; standard
+        levels above the growth-start level use the standard curve so
+        new-ammo blocks aren't trivialized. Skips scatter orbs."""
         if enemy.enemy_type == C.EnemyType.KARDASHEV_SCATTER:
             return
         if lvl.is_secret:
@@ -986,7 +988,9 @@ class GameEngine:
         elif lvl.level_number == C.BONUS_LEVEL_NUMBER:
             mult = C.KARDASHEV_LEVEL_ENEMY_HP_MULT
         else:
-            return
+            mult = C.standard_level_hp_mult(lvl.level_number)
+            if mult <= 1.0:
+                return
         enemy.hp = max(1, int(round(enemy.hp * mult)))
 
     def _spawn_alien_scatter(self, alien: KardashevAlien) -> None:

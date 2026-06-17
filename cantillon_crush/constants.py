@@ -182,6 +182,24 @@ SECRET_LEVEL_ENEMY_HP_MULT = 3.5
 # included), so even the chaff requires multiple hits.
 KARDASHEV_LEVEL_ENEMY_HP_MULT = 2.5
 
+# Standard-level per-level enemy HP curve. Each ammo tier ~doubles damage
+# (1→2→3→5→10), so without an HP curve the level right after unlocking a
+# new tier feels trivial — the user reported exactly this on L11 with the
+# fresh Bitcoin ammo. Curve starts flat through L5 so early levels keep
+# their existing balance, then grows linearly so new ammo tiers always
+# face enemies tuned to take 2+ hits on the typical chaff target.
+#   L1-L5: 1.00x   L11: ~1.48x   L17: ~1.96x
+STANDARD_HP_GROWTH_START_LEVEL = 5
+STANDARD_HP_GROWTH_PER_LEVEL = 0.08
+
+
+def standard_level_hp_mult(level_number: int) -> float:
+    """HP multiplier for standard-level enemies. 1.0 below the growth-start
+    level; grows linearly above it. Stops at the bonus/secret levels which
+    use their own dedicated mults."""
+    delta = level_number - STANDARD_HP_GROWTH_START_LEVEL
+    return 1.0 + max(0.0, STANDARD_HP_GROWTH_PER_LEVEL * delta)
+
 
 def tier_for_level(level_number: int) -> "Tier":
     """Which tier's block a given level belongs to. Secret level uses the top."""
