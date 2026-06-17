@@ -2058,7 +2058,7 @@ class GameEngine:
             line1 = "Return to menu"
             line2 = ""
         else:
-            heading = f"NEXT  →  LEVEL {next_n}"
+            heading = f"NEXT  ->  LEVEL {next_n}"
             t_name, _ = C.level_theme(next_n)
             line1 = t_name
             line2 = C.level_description(next_n)

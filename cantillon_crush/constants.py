@@ -404,8 +404,9 @@ PLAYER_INVULN_AFTER_HIT = 1.5    # seconds of invincibility after hit
 # fire rate, enemy spawn rate). Tuned 2026-06-17:
 #   v0.13.5: +5% per user feedback that gameplay felt slightly too easy.
 #   v0.13.7: +5% more (cumulative 1.10) per same feedback.
+#   v0.13.11: +5% more (cumulative 1.15) per same feedback.
 # Knob it down for easier, up for harder; affects every level proportionally.
-GLOBAL_DIFFICULTY_MULT = 1.10
+GLOBAL_DIFFICULTY_MULT = 1.15
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Enemies (3 types per design spec)

@@ -17,12 +17,12 @@ import pygame
 from cantillon_crush import constants as C
 
 # Sprite dimensions (sized for the 1280x720 play area)
-# Sprite dimensions. Player + projectile bumped another +25% on
-# 2026-06-17 (v0.13.6 — was 64x64 + 16x26 from v0.13.1's +30% pass).
-# Drawing happens at the original 48x48 / 12x20 base, smoothscaled at
-# the end of each sprite function. Enemy and banker dimensions unchanged.
-PLAYER_W = 80
-PLAYER_H = 80
+# Sprite dimensions. Drawing happens at the original 48x48 / 12x20 base,
+# smoothscaled at the end of each sprite function. Player nudged +10%
+# again on 2026-06-17 v0.13.11 (was 80, now 88) — projectile + enemy +
+# banker dimensions unchanged this round.
+PLAYER_W = 88
+PLAYER_H = 88
 ENEMY_W = 48
 ENEMY_H = 48
 BANKER_W = 96
