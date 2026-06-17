@@ -17,7 +17,7 @@ from cantillon_crush.player import Player
 
 
 def test_version() -> None:
-    assert __version__ == "0.12.1"
+    assert __version__ == "0.12.2"
 
 
 def test_tier_config_completeness() -> None:
@@ -73,9 +73,15 @@ def test_no_we_will_be_patient() -> None:
     assert "Higher for longer" in C.BANKER_PHRASES[C.BankerArchetype.OLD_FED]
 
 
-def test_base_equals_window() -> None:
-    assert C.BASE_WIDTH == C.WINDOW_WIDTH == 1280
-    assert C.BASE_HEIGHT == C.WINDOW_HEIGHT == 720
+def test_base_dimensions_fixed_for_layouts() -> None:
+    """Layouts depend on BASE_WIDTH/HEIGHT being exactly 1280x720;
+    the OS window may be smaller (set via WINDOW_SCALE) — main.py
+    scale-blits the render target to the window at frame end."""
+    assert C.BASE_WIDTH == 1280
+    assert C.BASE_HEIGHT == 720
+    assert C.WINDOW_WIDTH == int(C.BASE_WIDTH * C.WINDOW_SCALE)
+    assert C.WINDOW_HEIGHT == int(C.BASE_HEIGHT * C.WINDOW_SCALE)
+    assert 0 < C.WINDOW_SCALE <= 1.0
 
 
 # ─────────────────────────────────────────────────────────────────────────────

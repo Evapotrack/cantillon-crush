@@ -9,14 +9,20 @@ from enum import Enum
 # Display
 # ─────────────────────────────────────────────────────────────────────────────
 
-# Window dimensions
-WINDOW_WIDTH = 1280
-WINDOW_HEIGHT = 720
+# Internal render resolution — ALL game logic, sprite sizes, UI layouts, and
+# coordinate math run at this resolution. Don't change without touching every
+# layout in game.py.
+BASE_WIDTH = 1280
+BASE_HEIGHT = 720
 
-# Gameplay coordinate space == window (so the play area fills the whole screen,
-# not just the top-left quarter). Sprites are sized for this resolution.
-BASE_WIDTH = WINDOW_WIDTH
-BASE_HEIGHT = WINDOW_HEIGHT
+# Window-display scale factor — the actual OS window is BASE * WINDOW_SCALE.
+# main.py renders the engine into a BASE-sized offscreen surface, then
+# scales-and-blits it to the smaller window once per frame. So changing the
+# scale changes only the displayed size; no game-logic coordinates move.
+WINDOW_SCALE = 0.70   # 30% smaller window (was 1.0)
+
+WINDOW_WIDTH = int(BASE_WIDTH * WINDOW_SCALE)    # 896 at 0.7
+WINDOW_HEIGHT = int(BASE_HEIGHT * WINDOW_SCALE)  # 504 at 0.7
 
 WINDOW_TITLE = "Cantillon Crush"
 
