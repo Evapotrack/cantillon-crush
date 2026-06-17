@@ -32,6 +32,11 @@ class Enemy:
         if self.hp == 0:
             self.hp = hp
         self.speed_modifier = speed_mod
+        # Quantum-bomb dollars fall significantly faster than their host
+        # type — they're a moving target the player can't catch easily
+        # (v0.13.8 per user request).
+        if self.quantum_bomb:
+            self.speed_modifier *= C.QUANTUM_BOMB_SPEED_MULT
         self.points_when_killed = points
 
     def take_damage(self, damage: int) -> bool:

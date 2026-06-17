@@ -420,12 +420,19 @@ class EnemyType(Enum):
 
 
 # EnemyType -> (hp, speed_modifier, points_when_killed)
+# Hyperinflation note bumped HP 2 -> 4 on 2026-06-17 v0.13.8 (was a 1-hit
+# kill at Gold tier damage=3; now takes 2 hits at Gold, 1 hit at Bitcoin+).
 ENEMY_CONFIG = {
     EnemyType.DOLLAR_BILL: (1, 1.0, 10),
-    EnemyType.HYPERINFLATION_NOTE: (2, 1.4, 25),
-    EnemyType.STABLECOIN: (2, 1.0, 30),
+    EnemyType.HYPERINFLATION_NOTE: (4, 1.4, 25),
+    EnemyType.STABLECOIN: (2, 1.3, 30),   # v0.13.8: speed bumped above dollar
     EnemyType.CBDC_DRONE: (3, 0.8, 50),
 }
+
+# Quantum-bomb falling-speed multiplier, applied on top of the spawning
+# enemy's base speed. v0.13.8: bumped 1.0 -> 1.6 per user request that
+# quantum bombs need to be faster so they're a tougher catch.
+QUANTUM_BOMB_SPEED_MULT = 1.6
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Bankers (caricature bosses; no real names)
@@ -605,6 +612,27 @@ def level_theme(level_number: int) -> tuple[str, str]:
 
 # Which enemies each era fights. Bitcoin-era levels battle STABLECOINS; the
 # CBDC / Bitcoin-Singularity levels battle CBDC drones. Other eras = fiat.
+# Tier-based enemy introduction (added 2026-06-17 v0.13.8 per user
+# request: new targets only appear from their tier and up, never lower).
+# Each enemy is keyed to the LEVEL it first appears at; higher levels can
+# always see lower-level enemies but never the reverse.
+ENEMY_INTRODUCED_AT_LEVEL = {
+    EnemyType.DOLLAR_BILL: 1,        # base — always present
+    EnemyType.HYPERINFLATION_NOTE: 8,  # central-banking era + inflation
+    EnemyType.STABLECOIN: 13,        # Bitcoin Genesis era
+    EnemyType.CBDC_DRONE: 16,        # CBDC Control Grid era
+}
+
+
+def _filter_pool_by_level(pool, level_number: int) -> tuple:
+    """Drop any enemy from the pool that hasn't been introduced yet."""
+    filtered = tuple(
+        e for e in pool
+        if ENEMY_INTRODUCED_AT_LEVEL.get(e, 1) <= level_number
+    )
+    return filtered or (EnemyType.DOLLAR_BILL,)
+
+
 DEFAULT_ENEMY_POOL = (
     EnemyType.DOLLAR_BILL, EnemyType.DOLLAR_BILL, EnemyType.HYPERINFLATION_NOTE,
 )
@@ -644,9 +672,15 @@ MODERN_BANKER_KEYS = {"bitcoin", "chartup", "eye", "singularity"}
 
 
 def level_enemy_pool(level_number: int):
-    """Return the tuple of enemy types this level spawns from."""
+    """Return the tuple of enemy types this level spawns from.
+
+    Applies the tier-introduction filter (v0.13.8) so enemies that haven't
+    been introduced yet never appear at lower levels. Lower-tier enemies
+    can always appear in higher-tier levels.
+    """
     _, key = level_theme(level_number)
-    return ENEMY_POOL_BY_KEY.get(key, DEFAULT_ENEMY_POOL)
+    pool = ENEMY_POOL_BY_KEY.get(key, DEFAULT_ENEMY_POOL)
+    return _filter_pool_by_level(pool, level_number)
 
 
 # Level number -> (banker_archetype, target_sat_balance, enemy_count_multiplier)

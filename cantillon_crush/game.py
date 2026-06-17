@@ -1960,11 +1960,27 @@ class GameEngine:
 
     def _draw_level_complete(self) -> None:
         sw, sh = self.screen.get_size()
-        self._center(self.font_big.render("LEVEL COMPLETE", True, C.BITCOIN_ORANGE), sh // 2 - 90)
-        assert self.current_level is not None and self.player is not None
-        earned = self.current_level.energy_earned + C.LEVEL_COMPLETE_BONUS_COINS
+        assert self.current_level is not None and self.player is not None and self.profile is not None
+        lvl = self.current_level
+        is_secret = lvl.is_secret
+
+        # ─── Header: "LEVEL N COMPLETE" + theme name ───────────────────
+        if is_secret:
+            top_line = "SECRET LEVEL CLEARED"
+            theme_name = C.SECRET_LEVEL_NAME
+        else:
+            top_line = f"LEVEL {lvl.level_number} COMPLETE"
+            theme_name = lvl.theme_name
+        self._center(self.font_big.render(top_line, True, C.BITCOIN_ORANGE),
+                     sh // 2 - 150)
+        self._center(self.font_med.render(theme_name, True, C.GOLD_YELLOW),
+                     sh // 2 - 92)
+
+        # ─── Earnings + wallet/tier-progress strip ────────────────────
+        earned = lvl.energy_earned + C.LEVEL_COMPLETE_BONUS_COINS
         self._center(self.font_med.render(
-            f"Earned {earned} Energy", True, C.WHITE), sh // 2 - 30)
+            f"Earned {earned} Energy", True, C.WHITE), sh // 2 - 40)
+
         nxt = self.player.next_unlock_tier()
         if nxt is not None:
             cost = self.player.next_unlock_cost()
@@ -1976,13 +1992,38 @@ class GameEngine:
             else:
                 msg = f"Wallet: {wallet} Energy   |   need {cost - wallet} more for {cur_name}"
                 color = (200, 200, 120)
-            self._center(self.font_small.render(msg, True, color), sh // 2 + 12)
         else:
-            self._center(self.font_small.render(
-                f"Wallet: {self.player.energy_current} Energy   |   All currencies unlocked",
-                True, (200, 200, 120)), sh // 2 + 12)
+            wallet = self.player.energy_current
+            msg = f"Wallet: {wallet} Energy   |   All currencies unlocked"
+            color = (200, 200, 120)
+        self._center(self.font_small.render(msg, True, color), sh // 2 + 4)
+
+        # ─── Next Level section ───────────────────────────────────────
+        # Secret level beat -> "Next: Main Menu". Otherwise show the
+        # next level's number + theme + a one-line historical tagline.
+        next_n = lvl.level_number + 1
+        max_unlocked = C.highest_unlocked_level(self.profile.highest_level_completed)
+        if is_secret or next_n > C.FINAL_LEVEL:
+            heading = "NEXT"
+            line1 = "Return to menu"
+            line2 = ""
+        else:
+            heading = f"NEXT  →  LEVEL {next_n}"
+            t_name, _ = C.level_theme(next_n)
+            line1 = t_name
+            line2 = C.level_description(next_n)
+        self._center(self.font_med.render(heading, True, C.BITCOIN_ORANGE),
+                     sh // 2 + 60)
+        if line1:
+            self._center(self.font_small.render(line1, True, C.WHITE),
+                         sh // 2 + 100)
+        if line2:
+            self._wrap_text(line2, 60, sh // 2 + 124, sw - 120,
+                            (200, 200, 200), center_x=sw // 2)
+
         self._center(self.font_small.render(
-            "[Space] next level   [Esc] menu", True, (180, 180, 180)), sh // 2 + 70)
+            "[Space] continue   [Esc] menu", True, (180, 180, 180)),
+            sh - 30)
 
     def _draw_game_over(self) -> None:
         sw, sh = self.screen.get_size()

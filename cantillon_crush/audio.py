@@ -50,6 +50,8 @@ _LEVEL_AUDIO_OFFSET: dict[int, float] = {
     1: 11.0,    # L1 Barter & Cattle — slow ~11s intro
     8: 5.0,     # L8 Federal Reserve — skip first 5s
     10: 7.0,    # L10 Nixon Shock — skip first 7s
+    13: 7.0,    # L13 Bitcoin Genesis (gameplay_bitcoin track)
+    14: 7.0,    # L14 ETF Era (same gameplay_bitcoin track) — skip first 7s
 }
 
 
