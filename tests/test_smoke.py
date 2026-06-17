@@ -17,7 +17,7 @@ from cantillon_crush.player import Player
 
 
 def test_version() -> None:
-    assert __version__ == "0.10.0"
+    assert __version__ == "0.11.0"
 
 
 def test_tier_config_completeness() -> None:
@@ -386,6 +386,36 @@ def test_menu_theme_asset_exists() -> None:
     assert path is not None, "menu_theme audio asset is missing"
     assert path.is_file()
     assert path.stat().st_size > 0
+
+
+def test_gameplay_track_routing_per_tier() -> None:
+    """Each tier picks its own track; level 99 takes the secret track."""
+    from cantillon_crush.audio import _gameplay_track_for
+    assert _gameplay_track_for(1) == "gameplay_cowrie"      # cowrie tier
+    assert _gameplay_track_for(3) == "gameplay_cowrie"
+    assert _gameplay_track_for(4) == "gameplay_silver"      # silver tier
+    assert _gameplay_track_for(7) == "gameplay_silver"
+    assert _gameplay_track_for(8) == "gameplay_gold"        # gold tier
+    assert _gameplay_track_for(10) == "gameplay_gold"
+    assert _gameplay_track_for(11) == "gameplay_bitcoin"    # bitcoin tier
+    assert _gameplay_track_for(14) == "gameplay_bitcoin"
+    assert _gameplay_track_for(15) == "gameplay_laser"      # laser tier
+    assert _gameplay_track_for(17) == "gameplay_laser"
+    # Secret level (#99) gets its own dedicated track (overrides the tier).
+    assert _gameplay_track_for(C.SECRET_LEVEL_NUMBER) == "gameplay_secret"
+
+
+def test_gameplay_track_assets_all_present() -> None:
+    """Every tier track + the secret + menu_theme must ship with the package."""
+    from cantillon_crush import audio
+    required = [
+        "menu_theme", "gameplay_cowrie", "gameplay_silver", "gameplay_gold",
+        "gameplay_bitcoin", "gameplay_laser", "gameplay_secret",
+    ]
+    for key in required:
+        path = audio._track_path(key)
+        assert path is not None, f"missing audio asset for {key}"
+        assert path.is_file() and path.stat().st_size > 0
 
 
 def test_audio_module_no_crash_when_mixer_unavailable() -> None:

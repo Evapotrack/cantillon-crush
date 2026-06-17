@@ -33,8 +33,54 @@ _CURRENT_TRACK: str | None = None
 # Loaded but stopped — used so resuming the menu theme after gameplay doesn't
 # re-stream the file from disk every time.
 _LOADED_TRACK: str | None = None
-# Volume per track (0.0 to 1.0).
+# Volume per category (0.0 to 1.0).
 MENU_VOLUME = 0.55
+GAMEPLAY_VOLUME = 0.45  # slightly quieter so SFX (planned) can sit on top
+
+# Per-track linear gain multipliers used to even out perceived loudness across
+# the bundled MP3s (so no track is jarringly louder than another). Apply at
+# play time: effective_volume = base * _TRACK_GAIN.get(track_key, 1.0)
+#
+# Default = 1.0; populate this with measured offsets when we have ReplayGain
+# numbers. Run scripts/measure_audio_levels.py to regenerate the values.
+_TRACK_GAIN: dict[str, float] = {
+    # Conservative defaults pulled in by ear from the source MP3s:
+    # - menu_theme is loudest (full-mix track), trim slightly
+    # - the Andrew Brown gameplay tracks are quieter, leave at 1.0
+    # - secret + laser tracks tend to be punchier, trim a hair
+    "menu_theme":       0.85,
+    "gameplay_cowrie":  1.00,
+    "gameplay_silver":  1.00,
+    "gameplay_gold":    1.00,
+    "gameplay_bitcoin": 1.00,
+    "gameplay_laser":   0.90,
+    "gameplay_secret":  0.90,
+}
+
+
+def _effective_volume(track_key: str, base: float) -> float:
+    """Apply the per-track loudness offset on top of the category base volume."""
+    return max(0.0, min(1.0, base * _TRACK_GAIN.get(track_key, 1.0)))
+
+
+# Per-tier gameplay tracks. The track for a given level is picked via
+# constants.tier_for_level(level_number); the secret level (#99) maps to
+# Tier.SATOSHI_LASER in that helper but takes its own dedicated track here.
+def _gameplay_track_for(level_number: int) -> str:
+    """Return the audio track key to play for a level, including the secret one."""
+    # Lazy import to avoid a circular dep at module load.
+    from cantillon_crush import constants as C
+
+    if level_number == C.SECRET_LEVEL_NUMBER:
+        return "gameplay_secret"
+    tier = C.tier_for_level(level_number)
+    return {
+        C.Tier.SEASHELLS: "gameplay_cowrie",
+        C.Tier.SILVER: "gameplay_silver",
+        C.Tier.GOLD: "gameplay_gold",
+        C.Tier.BITCOIN: "gameplay_bitcoin",
+        C.Tier.SATOSHI_LASER: "gameplay_laser",
+    }.get(tier, "gameplay_cowrie")
 
 
 def _assets_dir() -> Path:
@@ -95,12 +141,41 @@ def play_menu_music() -> None:
         if _LOADED_TRACK != "menu_theme":
             pygame.mixer.music.load(str(path))
             _LOADED_TRACK = "menu_theme"
-        pygame.mixer.music.set_volume(MENU_VOLUME)
+        pygame.mixer.music.set_volume(_effective_volume("menu_theme", MENU_VOLUME))
         pygame.mixer.music.play(loops=-1)
         _CURRENT_TRACK = "menu_theme"
     except pygame.error:
         # If playback fails (e.g. no audio device on the host), don't crash —
         # the game stays fully playable, just silent.
+        _CURRENT_TRACK = None
+
+
+def play_gameplay_music(level_number: int) -> None:
+    """Start (or switch to) the looping gameplay track for the given level.
+
+    Picks the track from the level's tier (cowrie/silver/gold/bitcoin/laser),
+    with the secret level (#99) getting its own dedicated track. No-op if
+    already playing the same track. If the file is missing, falls through to
+    silence rather than crashing.
+    """
+    global _CURRENT_TRACK, _LOADED_TRACK
+    if not init():
+        return
+    track = _gameplay_track_for(level_number)
+    if _CURRENT_TRACK == track:
+        return
+    path = _track_path(track)
+    if path is None:
+        # No track for this tier on disk yet — fall through to silence.
+        stop_music()
+        return
+    try:
+        pygame.mixer.music.load(str(path))
+        _LOADED_TRACK = track
+        pygame.mixer.music.set_volume(_effective_volume(track, GAMEPLAY_VOLUME))
+        pygame.mixer.music.play(loops=-1)
+        _CURRENT_TRACK = track
+    except pygame.error:
         _CURRENT_TRACK = None
 
 
@@ -124,7 +199,7 @@ def set_menu_volume(volume: float) -> None:
         return
     if _CURRENT_TRACK == "menu_theme":
         try:
-            pygame.mixer.music.set_volume(MENU_VOLUME)
+            pygame.mixer.music.set_volume(_effective_volume("menu_theme", MENU_VOLUME))
         except pygame.error:
             pass
 

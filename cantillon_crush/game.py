@@ -107,6 +107,9 @@ class GameEngine:
         self.font_small = pygame.font.SysFont("Courier", 16)
         self.font_med = pygame.font.SysFont("Courier", 24, bold=True)
         self.font_big = pygame.font.SysFont("Courier", 48, bold=True)
+        # Countdown from when LEVEL_PLAYING is entered until the gameplay
+        # track starts (gives a moment of silence as the level "lands").
+        self._gameplay_music_delay: float = 0.0
         # Start the menu theme on the title screen.
         audio.play_menu_music()
 
@@ -114,11 +117,17 @@ class GameEngine:
 
     def _to(self, s: GameState) -> None:
         self.state = s
-        # Menu theme loops across every non-gameplay screen; it stops the
-        # moment a level starts and resumes the moment we return to a menu.
-        if s == GameState.LEVEL_PLAYING:
+        # Music routing: menu theme on every non-gameplay screen, the
+        # tier-appropriate gameplay track on LEVEL_PLAYING (with the secret
+        # level (#99) getting its own dedicated track).
+        if s == GameState.LEVEL_PLAYING and self.current_level is not None:
+            # Cut the menu theme immediately, then defer the gameplay track
+            # by ~1.5 s so play "lands" before the track starts (deliberate
+            # gap, set in update()).
             audio.stop_music()
+            self._gameplay_music_delay = 1.5
         else:
+            self._gameplay_music_delay = 0.0
             audio.play_menu_music()
 
     def show_message(self, text: str, duration: float = 2.0,
@@ -671,6 +680,12 @@ class GameEngine:
         elif self.state == GameState.MILESTONES:
             self.milestones_elapsed += dt
         elif self.state == GameState.LEVEL_PLAYING:
+            # Defer the level music start by ~1.5 s so the menu->level
+            # transition has a beat of silence before the new track begins.
+            if self._gameplay_music_delay > 0:
+                self._gameplay_music_delay -= dt
+                if self._gameplay_music_delay <= 0 and self.current_level is not None:
+                    audio.play_gameplay_music(self.current_level.level_number)
             self._update_level(dt)
 
     def _roll_specials(self, level: int) -> tuple[bool, bool]:
