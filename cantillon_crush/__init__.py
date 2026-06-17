@@ -4,4 +4,4 @@ Named after the Cantillon Effect (Richard Cantillon, 1680–1734): whoever recei
 newly-printed money first benefits most.
 """
 
-__version__ = "0.13.16"
+__version__ = "0.13.17"

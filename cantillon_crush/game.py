@@ -306,12 +306,12 @@ class GameEngine:
                 b.level_difficulty_multiplier = (
                     1.0 + 0.05 * (C.FINAL_LEVEL - 1)) * C.GLOBAL_DIFFICULTY_MULT
                 bankers.append(b)
-            # v0.13.14: doubled spawn density + count after Laser-tier ammo
-            # made the fight trivial. ~488 enemies at a ~0.30s tick = much
-            # busier screen, longer fight, and with SECRET_LEVEL_ENEMY_HP_MULT
-            # baked into spawns it's no longer a one-shot grind.
-            spawn_interval = 0.30 / C.GLOBAL_DIFFICULTY_MULT
-            enemies_to_spawn = int(200 + C.FINAL_LEVEL * 16)
+            # v0.13.17: previous 488-enemy / 0.30s tick still cleared too
+            # easily on Laser+Pirate Sword. Bumped to ~610 enemies on a
+            # 0.22s tick with SECRET_LEVEL_ENEMY_HP_MULT also bumped to 3.5x
+            # — Jekyll is now a war of attrition, not a clear-the-screen run.
+            spawn_interval = 0.22 / C.GLOBAL_DIFFICULTY_MULT
+            enemies_to_spawn = int(250 + C.FINAL_LEVEL * 20)
             self.current_level = Level(
                 level_number=level_number, banker=bankers[0],
                 extra_bankers=bankers[1:],
@@ -337,6 +337,13 @@ class GameEngine:
             # Doubled 2026-06-17 (v0.13.1) for meatier levels: was 25 + 4L
             # (~45s at L1), now 50 + 8L (~90s at L1, ~3min at L17).
             enemies_to_spawn = int(50 + level_number * 8)
+            # Kardashev bonus level (L18): roughly double the spawn density
+            # and count of L17. Combined with KARDASHEV_LEVEL_ENEMY_HP_MULT
+            # this gives the alien chaff real teeth against Laser+Pirate
+            # Sword loadouts (v0.13.17).
+            if level_number == C.BONUS_LEVEL_NUMBER:
+                spawn_interval = 0.30 / C.GLOBAL_DIFFICULTY_MULT
+                enemies_to_spawn = int(100 + level_number * 16)
             self.current_level = Level(
                 level_number=level_number, banker=banker,
                 theme_name=theme_name, theme_key=theme_key,
@@ -964,13 +971,17 @@ class GameEngine:
             self._game_over()
 
     def _apply_secret_hp_scaling(self, lvl: Level, enemy) -> None:
-        """Beef up secret-level enemies so Laser ammo can't one-shot the
-        screen. Skipped for scatter orbs (already glass-cannon)."""
-        if not lvl.is_secret:
-            return
+        """Apply per-level HP multipliers for hard levels (Kardashev L18
+        bonus + Jekyll L99 secret). Skips scatter orbs (already glass)."""
         if enemy.enemy_type == C.EnemyType.KARDASHEV_SCATTER:
             return
-        enemy.hp = max(1, int(round(enemy.hp * C.SECRET_LEVEL_ENEMY_HP_MULT)))
+        if lvl.is_secret:
+            mult = C.SECRET_LEVEL_ENEMY_HP_MULT
+        elif lvl.level_number == C.BONUS_LEVEL_NUMBER:
+            mult = C.KARDASHEV_LEVEL_ENEMY_HP_MULT
+        else:
+            return
+        enemy.hp = max(1, int(round(enemy.hp * mult)))
 
     def _spawn_alien_scatter(self, alien: KardashevAlien) -> None:
         """Discharge the alien's charged blast: a downward fan of scatter orbs."""

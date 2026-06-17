@@ -140,7 +140,10 @@ class KardashevAlien(Enemy):
     charge_remaining: float = 0.0
     pending_scatter: bool = False
 
-    CYCLE_PERIOD: float = 4.0
+    # v0.13.17: alien was firing scatter once every ~6.5s — barely a threat
+    # at the bonus level's enemy density. Cycle pulled in so the charge
+    # telegraph happens roughly every 4.5s.
+    CYCLE_PERIOD: float = 2.0
     CHARGE_DURATION: float = 2.5
 
     def update(self, dt: float, player_x: float = 0.0) -> None:

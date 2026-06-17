@@ -171,10 +171,16 @@ SECRET_POWERUP_PROBABILITY_MULT = 4.0     # orange laser dollars appear ~4x as o
 # (v0.13.14 secret-level count) that worked out to ~15 screen-clears per
 # run. Pulled to 0.5x so they're a rarer treat than even a standard level.
 SECRET_QUANTUM_PROBABILITY_MULT = 0.5
-# v0.13.14: secret level was clearable in one pass with Laser ammo — bumped
-# HP across the board so even top-tier ammo has to work for the kills.
-# Multiplied onto each enemy's base hp at spawn time inside the secret level.
-SECRET_LEVEL_ENEMY_HP_MULT = 2.0
+# Per-spawn HP multiplier applied inside the secret level. Bumped 2.0 -> 3.5
+# in v0.13.17 — Laser ammo + Pirate Sword sparks were still trivializing the
+# fight; needs another tier of toughness on the chaff to land.
+SECRET_LEVEL_ENEMY_HP_MULT = 3.5
+
+# Kardashev (L18) bonus-level HP multiplier. Standard enemies aren't built
+# to absorb Laser-tier + max-attachment damage and the alien itself was a
+# single-shot kill at pierce-5. Multiplied onto base hp at spawn (alien
+# included), so even the chaff requires multiple hits.
+KARDASHEV_LEVEL_ENEMY_HP_MULT = 2.5
 
 
 def tier_for_level(level_number: int) -> "Tier":
@@ -708,11 +714,16 @@ ENEMY_POOL_BY_KEY = {
                     EnemyType.CBDC_DRONE, EnemyType.STABLECOIN,
                     EnemyType.HYPERINFLATION_NOTE,
                     EnemyType.HYPERINFLATION_NOTE),
-    # Kardashev I: every era's enemy + the alien itself. The alien spawns
-    # scatter orbs at runtime — no need to include them in the pool.
-    "kardashev": (EnemyType.DOLLAR_BILL, EnemyType.HYPERINFLATION_NOTE,
-                  EnemyType.STABLECOIN, EnemyType.CBDC_DRONE,
-                  EnemyType.KARDASHEV_ALIEN, EnemyType.KARDASHEV_ALIEN),
+    # Kardashev I (bonus L18): red-and-blue heavy + a higher alien share so
+    # the charged-scatter telegraph happens often enough to actually punish
+    # a player coasting on Laser+Pirate Sword. Hyperinflation/CBDC/alien
+    # carry most of the weight; dollars + stables are background filler.
+    "kardashev": (EnemyType.HYPERINFLATION_NOTE, EnemyType.HYPERINFLATION_NOTE,
+                  EnemyType.HYPERINFLATION_NOTE,
+                  EnemyType.CBDC_DRONE, EnemyType.CBDC_DRONE,
+                  EnemyType.KARDASHEV_ALIEN, EnemyType.KARDASHEV_ALIEN,
+                  EnemyType.KARDASHEV_ALIEN,
+                  EnemyType.STABLECOIN, EnemyType.DOLLAR_BILL),
     # Secret Jekyll Island level: red-and-blue heavy, no aliens. Hyperinflation
     # notes carry the screen (50%), CBDC drones add tanky chaff (25%), with
     # stables + dollars filling the rest. Combined with SECRET_LEVEL_ENEMY_HP_MULT
