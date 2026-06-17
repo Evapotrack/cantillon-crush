@@ -406,6 +406,11 @@ class GameEngine:
             self.player.invuln_after_hit = C.PLAYER_INVULN_AFTER_HIT
         self._level_elapsed = 0.0
         self.player.powerup_active = False
+        # Metrics: count the run start (v0.13.65). One per attempt — the
+        # totals.runs counter is the denominator for kills/run, deaths/run
+        # success rate, etc.
+        if self.profile is not None:
+            self.profile.record_run_started()
         self._save_profile()  # auto-save when a level is selected/started
         self.show_message(f"Level {level_number}: {theme_name}", 2.2)
         self._to(GameState.LEVEL_PLAYING)
@@ -1164,7 +1169,8 @@ class GameEngine:
         """Drop actual alien enemies (not their projectiles) from the UFO
         belly, spread across the mid-field. HP overridden to UFO_ALIEN_HP
         so they're killable on every ammo tier — at base 8 HP a Kardashev
-        alien is unkillable on Seashells/Silver."""
+        alien is unkillable on Seashells/Silver. Marked with a flag for
+        metrics so UFO drops vs normal alien spawns can be told apart."""
         assert self.current_level is not None
         n = C.UFO_ALIEN_RELEASE_COUNT
         # Fan the drop horizontally so the player can't camp one spot.
@@ -1174,6 +1180,8 @@ class GameEngine:
             alien = spawn_enemy(C.EnemyType.KARDASHEV_ALIEN,
                                  x=ufo.x + offset, y=ufo.y + 30)
             alien.hp = C.UFO_ALIEN_HP
+            # Tag for metrics — distinguished from native L18 alien spawns.
+            alien.from_ufo = True
             self.current_level.enemies.append(alien)
 
     def _draw_world_events(self) -> None:
@@ -1234,6 +1242,10 @@ class GameEngine:
                     gained = C.energy_per_kill(lvl.level_number)
                     lvl.energy_earned += gained
                     self.player.add_run_energy(gained)
+                    if self.profile is not None:
+                        self.profile.record_enemy_kill(
+                            lvl.level_number, enemy.enemy_type.value)
+                        self.profile.record_event_kill("asteroid")
                     lvl.enemies.remove(enemy)
             # Player check — true instakill, ignores invuln.
             if self.player.get_rect().colliderect(arect):
@@ -1307,6 +1319,11 @@ class GameEngine:
                         gained = C.energy_per_kill(lvl.level_number)
                         lvl.energy_earned += gained
                         self.player.add_run_energy(gained)
+                        # Spark-kill metrics (v0.13.65) — counted same as
+                        # main-fire kills so balance analysis can compare.
+                        if self.profile is not None:
+                            self.profile.record_enemy_kill(
+                                lvl.level_number, enemy.enemy_type.value)
                         if enemy in lvl.enemies:
                             lvl.enemies.remove(enemy)
                     if spark in lvl.sparks:
@@ -1360,6 +1377,12 @@ class GameEngine:
                         gained = C.energy_per_kill(lvl.level_number)
                         lvl.energy_earned += gained
                         self.player.add_run_energy(gained)  # banked at level end
+                        # Per-profile metrics tracking (v0.13.65).
+                        if self.profile is not None:
+                            self.profile.record_enemy_kill(
+                                lvl.level_number, enemy.enemy_type.value)
+                            if getattr(enemy, "from_ufo", False):
+                                self.profile.record_event_kill("ufo_alien_drop")
                         if enemy in lvl.enemies:
                             lvl.enemies.remove(enemy)
                     proj.pierces_remaining -= 1
@@ -1375,6 +1398,11 @@ class GameEngine:
         for _e in lvl.enemies:
             lvl.energy_earned += gained_each
             self.player.add_run_energy(gained_each)
+            # Metrics: count each cleared enemy by type + special bucket.
+            if self.profile is not None:
+                self.profile.record_enemy_kill(
+                    lvl.level_number, _e.enemy_type.value)
+                self.profile.record_event_kill("quantum_bomb")
         lvl.enemies.clear()
         for b in lvl.all_bankers():
             b.firing_pause_timer = C.QUANTUM_PAUSE_SECONDS
@@ -1406,12 +1434,25 @@ class GameEngine:
         else:
             if lvl_num > self.profile.highest_level_completed:
                 self.profile.highest_level_completed = lvl_num
+        # Metrics: append a completion record with the loadout that
+        # cleared the level (v0.13.65).
+        self.profile.record_completion(
+            level_number=lvl_num,
+            tier=self.player.selected_tier.value,
+            attachment=self.player.attachment or "",
+            energy_earned=self.current_level.energy_earned
+                           + C.LEVEL_COMPLETE_BONUS_COINS,
+            lives_left=self.player.lives,
+        )
         self._save_profile()
         self._check_milestones()
         self._to(GameState.LEVEL_COMPLETE)
 
     def _game_over(self) -> None:
         self.player.bank_run(0)
+        # Metrics: count the death against the failed level.
+        if self.profile is not None and self.current_level is not None:
+            self.profile.record_death(self.current_level.level_number)
         self._save_profile()
         self._check_milestones()
         self._to(GameState.GAME_OVER)

@@ -17,7 +17,7 @@ from cantillon_crush.player import Player
 
 
 def test_version() -> None:
-    assert __version__ == "0.13.64"
+    assert __version__ == "0.13.65"
 
 
 def test_tier_config_completeness() -> None:
@@ -445,6 +445,43 @@ def test_death_on_final_frame_does_not_unlock_next_level(monkeypatch, tmp_path) 
     ge._update_level(1 / 60.0)
     assert ge.state == GameState.GAME_OVER
     assert ge.profile.highest_level_completed == 0
+
+
+def test_profile_stats_track_and_persist(tmp_path, monkeypatch) -> None:
+    """Per-profile metrics: kills, deaths, completions persist across
+    save/load round-trips and accumulate correctly across runs (v0.13.65)."""
+    monkeypatch.setenv("CANTILLON_CRUSH_PROFILES_DIR", str(tmp_path))
+    from cantillon_crush.profile import Profile, _profiles_dir
+    _profiles_dir().mkdir(parents=True, exist_ok=True)
+
+    p = Profile(username="metricsguy", password_hash="x$y")
+    p.record_run_started()
+    p.record_enemy_kill(1, "dollar_bill")
+    p.record_enemy_kill(1, "dollar_bill")
+    p.record_enemy_kill(1, "hyperinflation")
+    p.record_event_kill("asteroid")
+    p.record_event_kill("quantum_bomb")
+    p.record_death(1)
+    p.record_completion(level_number=1, tier="silver",
+                         attachment="cannabis_leaves",
+                         energy_earned=234, lives_left=1)
+    p.save()
+
+    p2 = Profile.load("metricsguy")
+    s = p2.stats
+    assert s["kills_by_level"]["1"]["dollar_bill"] == 2
+    assert s["kills_by_level"]["1"]["hyperinflation"] == 1
+    assert s["deaths_by_level"]["1"] == 1
+    assert s["event_kills"]["asteroid"] == 1
+    assert s["event_kills"]["quantum_bomb"] == 1
+    assert s["totals"]["kills"] == 3
+    assert s["totals"]["deaths"] == 1
+    assert s["totals"]["completions"] == 1
+    assert s["totals"]["runs"] == 1
+    completion = s["completions_by_level"]["1"][0]
+    assert completion["tier"] == "silver"
+    assert completion["attachment"] == "cannabis_leaves"
+    assert completion["energy"] == 234
 
 
 def test_secret_skin_lookup_in_all_skin_name() -> None:

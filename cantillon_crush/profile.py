@@ -179,6 +179,17 @@ class Profile:
     highest_level_completed: int = 0
     run_history: list = field(default_factory=list)
     settings: dict = field(default_factory=dict)
+    # v0.13.65: per-profile metrics for balance tuning. Schema:
+    #   stats = {
+    #     "kills_by_level":      {"<lvl>": {<enemy_type>: count}},
+    #     "deaths_by_level":     {"<lvl>": count},
+    #     "completions_by_level":{"<lvl>": [{tier, attachment, energy,
+    #                                        lives_left}, ...]},
+    #     "event_kills":         {"asteroid": n, "quantum_bomb": n,
+    #                              "ufo_alien_drop": n},
+    #     "totals":              {kills, deaths, completions, runs},
+    #   }
+    stats: dict = field(default_factory=dict)
     # Ephemeral flag (NOT persisted to JSON): True for Guest profile, which
     # lives in memory only and wipes on quit. Set after construction by
     # the engine's _finish_guest_login.
@@ -225,12 +236,14 @@ class Profile:
         data.setdefault("owned_attachments", [])
         data.setdefault("selected_attachment", "")
         data.setdefault("milestones_met", [])
+        data.setdefault("stats", {})
         # Drop any other unexpected keys to avoid TypeError
         allowed = {
             "username", "password_hash", "permanent_tier", "selected_tier",
             "energy_current", "energy_lifetime", "owned_skins", "selected_skin",
             "owned_attachments", "selected_attachment",
-            "milestones_met", "highest_level_completed", "run_history", "settings",
+            "milestones_met", "highest_level_completed", "run_history",
+            "settings", "stats",
         }
         data = {k: v for k, v in data.items() if k in allowed}
         return cls(**data)
@@ -281,6 +294,63 @@ class Profile:
         if skin_key and skin_key not in self.owned_skins:
             raise ValueError(f"Skin {skin_key} is not unlocked yet")
         self.selected_skin = skin_key
+
+    # ─── Metrics / stats (v0.13.65) ──────────────────────────────────
+    # Used for balance tuning — kill counts per enemy type per level,
+    # death counts per level, level-completion records with the loadout
+    # used, world-event kills (asteroid sweep, quantum bomb, UFO drop).
+
+    def _ensure_stats(self) -> None:
+        self.stats.setdefault("kills_by_level", {})
+        self.stats.setdefault("deaths_by_level", {})
+        self.stats.setdefault("completions_by_level", {})
+        self.stats.setdefault("event_kills", {})
+        self.stats.setdefault(
+            "totals",
+            {"kills": 0, "deaths": 0, "completions": 0, "runs": 0})
+
+    def record_enemy_kill(self, level_number: int, enemy_type_value: str) -> None:
+        """Increment per-level + per-enemy-type kill count."""
+        self._ensure_stats()
+        lvl_key = str(level_number)
+        lvl_kills = self.stats["kills_by_level"].setdefault(lvl_key, {})
+        lvl_kills[enemy_type_value] = lvl_kills.get(enemy_type_value, 0) + 1
+        self.stats["totals"]["kills"] = self.stats["totals"].get("kills", 0) + 1
+
+    def record_event_kill(self, event_type: str) -> None:
+        """Track special-event kills (asteroid, quantum_bomb, ufo_alien_drop)."""
+        self._ensure_stats()
+        ek = self.stats["event_kills"]
+        ek[event_type] = ek.get(event_type, 0) + 1
+
+    def record_death(self, level_number: int) -> None:
+        """Increment death count for a level."""
+        self._ensure_stats()
+        lvl_key = str(level_number)
+        dbl = self.stats["deaths_by_level"]
+        dbl[lvl_key] = dbl.get(lvl_key, 0) + 1
+        self.stats["totals"]["deaths"] = self.stats["totals"].get("deaths", 0) + 1
+
+    def record_run_started(self) -> None:
+        """Increment total runs counter (a new level attempt)."""
+        self._ensure_stats()
+        self.stats["totals"]["runs"] = self.stats["totals"].get("runs", 0) + 1
+
+    def record_completion(self, level_number: int, tier: str,
+                           attachment: str, energy_earned: int,
+                           lives_left: int) -> None:
+        """Append a completion record with the loadout that cleared it."""
+        self._ensure_stats()
+        lvl_key = str(level_number)
+        cbl = self.stats["completions_by_level"].setdefault(lvl_key, [])
+        cbl.append({
+            "tier": tier,
+            "attachment": attachment or "",
+            "energy": int(energy_earned),
+            "lives_left": int(lives_left),
+        })
+        self.stats["totals"]["completions"] = (
+            self.stats["totals"].get("completions", 0) + 1)
 
 
 def profile_exists(username: str) -> bool:
