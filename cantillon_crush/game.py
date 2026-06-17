@@ -1407,8 +1407,10 @@ class GameEngine:
         # ─── Secret card row (full-width-ish, distinct treatment) ─────
         secret_idx = len(C.SKINS)
         secret_key, secret_name, _, _ = entries[secret_idx]
-        secret_w = 360
-        secret_h = 80
+        # Wider secret card so the locked-state message + buyout amount
+        # actually fit beside the icon without overflowing (v0.13.34).
+        secret_w = 640
+        secret_h = 92
         secret_x = (sw - secret_w) // 2
         secret_y = start_y + rows * (card_h + gap) + 10
         secret_rect = pygame.Rect(secret_x, secret_y, secret_w, secret_h)
@@ -1477,16 +1479,20 @@ class GameEngine:
             pygame.draw.rect(self.screen, (80, 80, 90), rect, 2)
 
         if is_secret:
-            # Secret card layout: icon on the LEFT, name + state on the RIGHT.
-            icon_size = h - 16
-            icon_y = y + 8
+            # Solid dark backdrop OVER the rain so text is always readable.
+            tint = pygame.Surface((w - 4, h - 4), pygame.SRCALPHA)
+            tint.fill((10, 10, 16, 200))
+            self.screen.blit(tint, (x + 2, y + 2))
+            # Icon on the LEFT, name + state on the RIGHT.
+            icon_size = h - 20
+            icon_y = y + 10
             if is_unlocked:
                 icon = pygame.transform.scale(
                     sprites.skin_sprite(key), (icon_size, icon_size))
             else:
                 icon = sprites.secret_locked_sprite(icon_size)
-            self.screen.blit(icon, (x + 8, icon_y))
-            tx = x + icon_size + 24
+            self.screen.blit(icon, (x + 10, icon_y))
+            tx = x + icon_size + 26
             nm = self.font_med.render(name, True, C.STINKN_YELLOW)
             self.screen.blit(nm, (tx, y + 12))
             if is_equipped:
@@ -1506,10 +1512,17 @@ class GameEngine:
                                    if self.player.energy_current >= C.SECRET_SKIN_BUYOUT_ENERGY
                                    else (200, 160, 100))
                 else:
-                    state_text = "Locked — beat all levels + own all items"
+                    state_text = "LOCKED — beat all levels + own all items"
                     state_color = (200, 160, 100)
+            # Auto-shrink the status line if it'd overflow the right edge
+            # of the wider card (e.g. localized strings later).
             st = self.font_small.render(state_text, True, state_color)
-            self.screen.blit(st, (tx, y + 50))
+            avail = (x + w - 12) - tx
+            if st.get_width() > avail:
+                scale = avail / st.get_width()
+                st = pygame.transform.scale(
+                    st, (int(st.get_width() * scale), int(st.get_height() * scale)))
+            self.screen.blit(st, (tx, y + 52))
             return
 
         # Main grid card layout: sprite top-half, name + state bottom-half.
