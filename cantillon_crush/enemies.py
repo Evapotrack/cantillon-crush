@@ -208,13 +208,16 @@ class KardashevScatter(Enemy):
 
 @dataclass
 class Asteroid:
-    """Streak of rock that crosses the screen. Telegraphed by a brief warning
+    """Streak of rock that arcs across the screen, aimed at the player's
+    last known position with some jitter (so they actually threaten the
+    player instead of skimming overhead). Telegraphed by a brief warning
     trail, then sweeps at high speed destroying any enemy it touches and
     1-shotting the player on contact (bypasses invuln)."""
 
     x: float
     y: float
     vx: float
+    vy: float = 0.0
     state: str = "telegraph"   # "telegraph" → "active" → "done"
     timer: float = 0.0
     radius: float = field(default_factory=lambda: C.ASTEROID_SIZE / 2)
@@ -229,9 +232,12 @@ class Asteroid:
                 self.timer = 0.0
         elif self.state == "active":
             self.x += self.vx * dt
-            if self.vx > 0 and self.x > C.BASE_WIDTH + self.radius * 2:
-                self.state = "done"
-            elif self.vx < 0 and self.x < -self.radius * 2:
+            self.y += self.vy * dt
+            # Exits any edge of the screen + a buffer.
+            buf = self.radius * 2
+            if (self.x < -buf or self.x > C.BASE_WIDTH + buf
+                    or self.y > C.BASE_HEIGHT + buf
+                    or self.y < -buf):
                 self.state = "done"
 
     @property

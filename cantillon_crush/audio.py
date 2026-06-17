@@ -48,7 +48,7 @@ SFX_VOLUME = 0.55
 # The standard-enemy impact tick fires on every projectile hit, so it
 # sits well below the rarer banker / alien sounds in the mix.
 _SFX_VOLUME_MULT = {
-    "impact": 0.15,       # very quiet — texture, not feedback
+    "impact": 0.10,       # very quiet — texture, not feedback (was 0.15)
     "banker_ouch": 1.0,
     "alien_laser": 1.0,
 }

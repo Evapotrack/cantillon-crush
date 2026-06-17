@@ -1067,18 +1067,38 @@ class GameEngine:
                 lvl.world_events.remove(ev)
 
     def _spawn_asteroid(self, lvl: Level) -> None:
-        """Telegraph + spawn an asteroid streaking horizontally across."""
-        # Pick direction + entry y.
-        from_left = random.random() < 0.5
+        """Telegraph + spawn an asteroid aimed at the player's current
+        position with some jitter, so it actually threatens the player
+        instead of skimming overhead."""
+        import math as _m
+        assert self.player is not None
         radius = C.ASTEROID_SIZE / 2
-        y = random.uniform(C.BASE_HEIGHT * 0.20, C.BASE_HEIGHT * 0.55)
-        if from_left:
+        # Pick an entry edge (left, right, or top). All paths converge
+        # toward the player area, but the entry choice randomizes the
+        # angle so the player can't camp one corner.
+        edge = random.choice(("left", "right", "top"))
+        if edge == "left":
             x = -radius
-            vx = C.ASTEROID_SPEED
-        else:
+            y = random.uniform(C.BASE_HEIGHT * 0.10,
+                                C.BASE_HEIGHT * 0.40)
+        elif edge == "right":
             x = C.BASE_WIDTH + radius
-            vx = -C.ASTEROID_SPEED
-        ast = Asteroid(x=x, y=y, vx=vx, radius=radius, edge_x=x)
+            y = random.uniform(C.BASE_HEIGHT * 0.10,
+                                C.BASE_HEIGHT * 0.40)
+        else:  # top
+            x = random.uniform(C.BASE_WIDTH * 0.20,
+                                C.BASE_WIDTH * 0.80)
+            y = -radius
+        # Aim at the player with ~120px jitter so it's a threat, not
+        # a perfect tracker.
+        target_x = self.player.x + random.uniform(-120, 120)
+        target_y = self.player.y + random.uniform(-60, 40)
+        dx = target_x - x
+        dy = target_y - y
+        dist = _m.hypot(dx, dy) or 1.0
+        vx = (dx / dist) * C.ASTEROID_SPEED
+        vy = (dy / dist) * C.ASTEROID_SPEED
+        ast = Asteroid(x=x, y=y, vx=vx, vy=vy, radius=radius, edge_x=x)
         lvl.world_events.append(ast)
         self.show_message("ASTEROID INCOMING!", 1.0, C.BITCOIN_ORANGE)
 
@@ -1118,38 +1138,36 @@ class GameEngine:
         for ev in lvl.world_events:
             if isinstance(ev, Asteroid):
                 if ev.state == "telegraph":
-                    # Pulsing warning streak from the edge it's about to
-                    # enter so the player gets a fair "MOVE" window.
+                    # Pulsing warning tracer along the actual flight path
+                    # so the player sees where the asteroid will go, not
+                    # just that one's coming. Draws a thick line from the
+                    # entry edge along the velocity direction.
                     pulse = 0.5 + 0.5 * (ev.timer / C.ASTEROID_TELEGRAPH_SEC)
-                    streak = pygame.Surface(
-                        (C.BASE_WIDTH, 60), pygame.SRCALPHA)
-                    streak.fill((255, 120, 40, int(120 * pulse)))
-                    self.screen.blit(streak, (0, ev.y - 30))
-                    # Arrow at the entry edge
-                    arrow_col = (255, 160, 60)
-                    if ev.vx > 0:
-                        pts = [(10, ev.y), (60, ev.y - 18), (60, ev.y + 18)]
-                    else:
-                        pts = [(C.BASE_WIDTH - 10, ev.y),
-                               (C.BASE_WIDTH - 60, ev.y - 18),
-                               (C.BASE_WIDTH - 60, ev.y + 18)]
-                    pygame.draw.polygon(self.screen, arrow_col, pts)
+                    import math as _m
+                    speed = _m.hypot(ev.vx, ev.vy) or 1.0
+                    end_x = int(ev.x + (ev.vx / speed) * 1600)
+                    end_y = int(ev.y + (ev.vy / speed) * 1600)
+                    tracer = pygame.Surface(
+                        (C.BASE_WIDTH, C.BASE_HEIGHT), pygame.SRCALPHA)
+                    pygame.draw.line(tracer, (255, 120, 40, int(140 * pulse)),
+                                      (int(ev.x), int(ev.y)),
+                                      (end_x, end_y), 18)
+                    pygame.draw.line(tracer, (255, 200, 100, int(200 * pulse)),
+                                      (int(ev.x), int(ev.y)),
+                                      (end_x, end_y), 6)
+                    self.screen.blit(tracer, (0, 0))
+                    # Pulsing circle at the entry point as the source
+                    pygame.draw.circle(self.screen, (255, 200, 100),
+                                       (int(ev.x), int(ev.y)),
+                                       int(20 + 12 * pulse), 4)
                 elif ev.is_active:
                     spr = sprites.asteroid_sprite(C.ASTEROID_SIZE)
-                    if ev.vx < 0:
-                        spr = pygame.transform.flip(spr, True, False)
+                    # Rotate sprite to face travel direction.
+                    import math as _m
+                    angle_deg = -_m.degrees(_m.atan2(ev.vy, ev.vx))
+                    spr = pygame.transform.rotate(spr, angle_deg)
                     self.screen.blit(spr, spr.get_rect(
                         center=(int(ev.x), int(ev.y))))
-                    # Motion trail
-                    trail = pygame.Surface(
-                        (C.ASTEROID_SIZE, C.ASTEROID_SIZE // 2),
-                        pygame.SRCALPHA)
-                    trail.fill((255, 150, 60, 80))
-                    trail_x = ev.x - ev.radius
-                    if ev.vx < 0:
-                        trail_x = ev.x
-                    self.screen.blit(trail, (int(trail_x),
-                                              int(ev.y - ev.radius // 2)))
             elif isinstance(ev, UFO):
                 spr = sprites.ufo_sprite(int(ev.width), int(ev.height))
                 self.screen.blit(spr, spr.get_rect(
