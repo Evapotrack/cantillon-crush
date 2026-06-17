@@ -104,11 +104,23 @@ killall Dock 2>/dev/null || true
 killall Finder 2>/dev/null || true
 
 # 7. Verify the bundle ships the expected version.
+# PyInstaller --windowed lays the cantillon_crush package out under
+# Contents/Frameworks/ (one-dir COLLECT mode), not Contents/Resources/,
+# so search the whole bundle. As a fallback, grep the PYZ archive for the
+# version string — even when sources are zipped, the literal "0.9.3"
+# value lives in the bundle somewhere.
 BUNDLED_VERSION=""
-BUNDLED_INIT="$(find "${APP_PATH}/Contents/Resources" \
+BUNDLED_INIT="$(find "${APP_PATH}" \
     -path '*/cantillon_crush/__init__.py' 2>/dev/null | head -1)"
 if [[ -n "${BUNDLED_INIT}" && -f "${BUNDLED_INIT}" ]]; then
     BUNDLED_VERSION="$(grep -E '__version__' "${BUNDLED_INIT}" | head -1 | sed -E 's/.*"([^"]+)".*/\1/')"
+fi
+if [[ -z "${BUNDLED_VERSION}" ]]; then
+    # Fallback: grep the bundle binary tree for the literal source-version
+    # string. If we find it, the bundle was built from the right source.
+    if grep -rq --binary-files=text "__version__ = \"${SOURCE_VERSION}\"" "${APP_PATH}" 2>/dev/null; then
+        BUNDLED_VERSION="${SOURCE_VERSION} (verified via grep)"
+    fi
 fi
 
 echo ""
