@@ -311,5 +311,12 @@ def login(username: str, password: str) -> Profile:
 
 
 def list_profiles() -> list[str]:
-    """Return usernames of all profiles."""
-    return [p.stem for p in _profiles_dir().glob("*.json")]
+    """Return usernames of all profiles, ordered oldest-first by mtime.
+
+    Numbering on the Choose Player screen ([1], [2], ...) reflects the
+    order profiles were created, so the original profile keeps its slot
+    even after new ones are added.
+    """
+    paths = list(_profiles_dir().glob("*.json"))
+    paths.sort(key=lambda p: p.stat().st_mtime)
+    return [p.stem for p in paths]
