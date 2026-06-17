@@ -2384,10 +2384,14 @@ class GameEngine:
         self._center(self.font_med.render(theme_name, True, C.GOLD_YELLOW),
                      sh // 2 - 92)
 
-        # ─── Currency used + Earnings ─────────────────────────────────
+        # ─── Currency + Attachment used + Earnings ────────────────────
         cur_name = C.CURRENCY_NAME[self.player.selected_tier].upper()
+        att_key = self.player.attachment
+        att_name = (C.ATTACHMENT_NAME.get(att_key, "").upper()
+                    if att_key else "NONE")
+        loadout = f"Fired with: {cur_name}   |   Attachment: {att_name}"
         self._center(self.font_small.render(
-            f"Fired with: {cur_name}", True, C.GOLD_YELLOW), sh // 2 - 60)
+            loadout, True, C.GOLD_YELLOW), sh // 2 - 60)
         earned = lvl.energy_earned + C.LEVEL_COMPLETE_BONUS_COINS
         self._center(self.font_med.render(
             f"Earned {earned} Energy", True, C.WHITE), sh // 2 - 24)

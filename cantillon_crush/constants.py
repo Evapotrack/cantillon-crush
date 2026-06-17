@@ -430,8 +430,10 @@ ATTACHMENTS = [
      "Radiate small cannabis-leaf sparks. Half-damage attachment, entry tier."),
     ("halo_sword",
      "Halo Energy Sword",
-     15_000, 0.75, 9.0, 0.65, 260, (130, 220, 255),
-     "Radiate cyan energy-sword shards. Three-quarter-damage mid tier."),
+     # v0.13.52: emit rate 9 -> 6 (dimmer screen density), tint cooled
+     # from bright cyan toward a softer blue per user eye-strain report.
+     15_000, 0.75, 6.0, 0.65, 260, (80, 150, 210),
+     "Radiate cool-blue energy-sword shards. Three-quarter-damage mid tier."),
     ("pirate_sword",
      "Pirate Sword",
      50_000, 1.00, 7.0, 0.75, 300, (255, 170, 60),

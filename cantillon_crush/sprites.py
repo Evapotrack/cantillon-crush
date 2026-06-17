@@ -1839,10 +1839,13 @@ def attachment_spark_sprite(attachment_key: str, size: int = 18,
             # parallel curved blades arcing downward to sharp tips. Cyan-white
             # core with a thin blue glow OUTLINING the silhouette (no diffuse
             # halo).
-            blade_core = (245, 252, 255)
-            blade_mid = (140, 220, 255)
-            blade_dk = (40, 130, 220)
-            glow_blue = (120, 200, 255)
+            # v0.13.52: softened from near-white core toward a cooler
+            # blue palette — the bright cyan strobed at 9/sec was
+            # uncomfortable to look at.
+            blade_core = (180, 220, 240)
+            blade_mid = (90, 160, 210)
+            blade_dk = (30, 80, 150)
+            glow_blue = (70, 130, 200)
             bronze = (180, 110, 70)
             bronze_dk = (110, 60, 30)
 
