@@ -397,8 +397,12 @@ ATTACHMENTS = [
      "Radiate cyan energy-sword shards. Three-quarter-damage mid tier."),
     ("pirate_sword",
      "Pirate Sword",
-     50_000, 1.00, 10.0, 0.75, 300, (255, 170, 60),
-     "Radiate flaming cutlass sparks. Match your ammo's damage — top tier."),
+     # v0.13.28: damage mult 1.00 -> 0.75 and emit rate 10 -> 7. Pairing
+     # this with Bitcoin/Laser ammo was trivializing mid-game levels via
+     # ~50 spark-DPS on top of the main shot. Still the top attachment;
+     # just no longer a "delete the screen" button.
+     50_000, 0.75, 7.0, 0.75, 300, (255, 170, 60),
+     "Radiate flaming cutlass sparks. Three-quarter-damage top tier."),
 ]
 ATTACHMENT_KEYS = [k for k, *_ in ATTACHMENTS]
 ATTACHMENT_NAME = {k: n for k, n, *_ in ATTACHMENTS}
@@ -431,7 +435,10 @@ POWERUP_PIERCE = 8               # orange laser pierces more than the permanent 
 # Quantum Bomb — a second, even rarer special dollar. Shooting it clears every
 # enemy on screen and pauses the banker's firing for a few seconds.
 QUANTUM_MIN_LEVEL = 3            # appears from level 3
-QUANTUM_PROBABILITY = 0.008      # ~0.8% chance per spawn — very rare
+# v0.13.28: 0.008 -> 0.004 after L15 sighting of 3 quantum bombs in one run
+# (~190 spawns x 0.008 = ~1.5 expected → 3 was within variance but felt
+# spammy). Halved so the standard expected count is well under 1/run.
+QUANTUM_PROBABILITY = 0.004
 QUANTUM_PAUSE_SECONDS = 3.0      # banker stops firing this long
 
 # ─────────────────────────────────────────────────────────────────────────────
