@@ -190,6 +190,10 @@ class Profile:
     #     "totals":              {kills, deaths, completions, runs},
     #   }
     stats: dict = field(default_factory=dict)
+    # v0.13.75: when True, the player has equipped the Stink'n Purple
+    # special ammo (granted by unlocking the Stink'n Candle skin). Picking
+    # any normal tier on the Currency screen clears the flag.
+    stinkn_ammo_selected: bool = False
     # Ephemeral flag (NOT persisted to JSON): True for Guest profile, which
     # lives in memory only and wipes on quit. Set after construction by
     # the engine's _finish_guest_login.
@@ -237,6 +241,7 @@ class Profile:
         data.setdefault("selected_attachment", "")
         data.setdefault("milestones_met", [])
         data.setdefault("stats", {})
+        data.setdefault("stinkn_ammo_selected", False)
         # v0.13.68: deaths_by_level schema migrated from int counts to
         # a list of {tier, attachment} records per death. Convert any
         # legacy int values to lists of "unknown"-loadout records so
@@ -254,7 +259,7 @@ class Profile:
             "energy_current", "energy_lifetime", "owned_skins", "selected_skin",
             "owned_attachments", "selected_attachment",
             "milestones_met", "highest_level_completed", "run_history",
-            "settings", "stats",
+            "settings", "stats", "stinkn_ammo_selected",
         }
         data = {k: v for k, v in data.items() if k in allowed}
         return cls(**data)

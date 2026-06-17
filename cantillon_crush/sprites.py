@@ -283,6 +283,28 @@ def projectile_sprite(tier: C.Tier, powerup: bool = False) -> pygame.Surface:
     return surf
 
 
+def stinkn_projectile_sprite() -> pygame.Surface:
+    """Oversized purple fireball — Stink'n Candle special ammo (v0.13.75)."""
+    key = "proj_stinkn_purple"
+    if key in _SPRITE_CACHE:
+        return _SPRITE_CACHE[key]
+    _BW, _BH = 18, 26
+    surf = _new_surface(_BW, _BH)
+    cx, cy = _BW // 2, _BH // 2
+    # Outer purple flame
+    pygame.draw.ellipse(surf, (104, 78, 158), (0, 0, _BW, _BH))
+    # Brighter purple core
+    pygame.draw.ellipse(surf, (151, 122, 205), (2, 3, _BW - 4, _BH - 6))
+    # Hot inner highlight (yellow-white, like the Stink'n logo flame)
+    pygame.draw.ellipse(surf, (242, 221, 96), (cx - 3, cy - 5, 6, 9))
+    pygame.draw.ellipse(surf, (255, 250, 220), (cx - 1, cy - 4, 3, 5))
+    out_w = int(PROJECTILE_W * C.STINKN_AMMO_PROJECTILE_SCALE)
+    out_h = int(PROJECTILE_H * C.STINKN_AMMO_PROJECTILE_SCALE)
+    surf = pygame.transform.smoothscale(surf, (out_w, out_h))
+    _SPRITE_CACHE[key] = surf
+    return surf
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Enemy sprites
 # ─────────────────────────────────────────────────────────────────────────────

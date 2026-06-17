@@ -227,6 +227,8 @@ class GameEngine:
                 self.player.permanent_tier = tier
             if tier.value == self.profile.selected_tier:
                 self.player.selected_tier = tier
+        self.player.stinkn_ammo_selected = bool(
+            getattr(self.profile, "stinkn_ammo_selected", False))
 
     def _save_profile(self) -> None:
         if self.profile is None or self.player is None:
@@ -242,6 +244,7 @@ class GameEngine:
             self.profile.selected_attachment = self.player.attachment
             self.profile.permanent_tier = self.player.permanent_tier.value
             self.profile.selected_tier = self.player.selected_tier.value
+            self.profile.stinkn_ammo_selected = self.player.stinkn_ammo_selected
             self.profile.settings["muted"] = self.muted
             return
         self.profile.energy_current = self.player.energy_current
@@ -252,6 +255,7 @@ class GameEngine:
         self.profile.selected_attachment = self.player.attachment
         self.profile.permanent_tier = self.player.permanent_tier.value
         self.profile.selected_tier = self.player.selected_tier.value
+        self.profile.stinkn_ammo_selected = self.player.stinkn_ammo_selected
         self.profile.settings["muted"] = self.muted
         self.profile.save()
 
@@ -548,9 +552,16 @@ class GameEngine:
                     max(1, self.profile.highest_level_completed + 1))
                 self._to(GameState.LEVEL_SELECT)
             elif key == pygame.K_2:
-                # Default the cursor to the currently-equipped tier.
+                # Default the cursor to the currently-equipped tier (or the
+                # Stink'n Purple card when that special ammo is active).
                 tiers = list(C.Tier)
-                self.tier_cursor = tiers.index(self.player.selected_tier)
+                if C.SECRET_SKIN_KEY in self.player.owned_skins:
+                    tiers.append(C.STINKN_AMMO_KEY)
+                if self.player.stinkn_ammo_selected and \
+                        C.STINKN_AMMO_KEY in tiers:
+                    self.tier_cursor = tiers.index(C.STINKN_AMMO_KEY)
+                else:
+                    self.tier_cursor = tiers.index(self.player.selected_tier)
                 self.pending_unlock_confirm = False
                 self._to(GameState.CHARACTER_SELECT)
             elif key == pygame.K_3:
@@ -866,6 +877,8 @@ class GameEngine:
         before spending Energy on a tier unlock (v0.13.3)."""
         assert self.profile is not None and self.player is not None
         tiers = list(C.Tier)
+        if C.SECRET_SKIN_KEY in self.player.owned_skins:
+            tiers.append(C.STINKN_AMMO_KEY)
 
         # Pending confirmation overlay intercepts input first.
         if self.pending_unlock_confirm:
@@ -904,11 +917,32 @@ class GameEngine:
         """Equip the focused tier if unlocked; else if it's the next
         purchasable tier, raise the unlock-confirmation prompt."""
         assert self.profile is not None and self.player is not None
-        tier = list(C.Tier)[self.tier_cursor]
+        # Rebuild the same tiers list the draw routine used so the cursor
+        # index resolves correctly when the Stink'n Purple card is present.
+        tiers_list: list = list(C.Tier)
+        stinkn_owned = C.SECRET_SKIN_KEY in self.player.owned_skins
+        if stinkn_owned:
+            tiers_list.append(C.STINKN_AMMO_KEY)
+        if self.tier_cursor >= len(tiers_list):
+            return
+        tier = tiers_list[self.tier_cursor]
+
+        # Stink'n Purple special ammo — equip toggle.
+        if tier == C.STINKN_AMMO_KEY:
+            if not stinkn_owned:
+                return
+            self.player.stinkn_ammo_selected = True
+            self.profile.stinkn_ammo_selected = True
+            self._save_profile()
+            self.show_message("Stink'n Purple equipped", 1.5)
+            return
 
         if tier in self.player.unlocked_tiers():
             self.player.selected_tier = tier
+            # Picking a normal tier clears the Stink'n Purple override.
+            self.player.stinkn_ammo_selected = False
             self.profile.selected_tier = tier.value
+            self.profile.stinkn_ammo_selected = False
             self._save_profile()
             self.show_message("Currency Saved", 1.5)
             return
@@ -2416,7 +2450,14 @@ class GameEngine:
         sw, sh = self.screen.get_size()
         assert self.profile is not None and self.player is not None
         unlocked = self.player.unlocked_tiers()
-        tiers = list(C.Tier)
+        # v0.13.75: once the Stink'n Candle skin is owned, the Currency
+        # screen grows a 6th card — the Stink'n Purple special ammo. It's
+        # always "unlocked" alongside the skin and equipping it clears
+        # the normal tier ammo until the player picks a different card.
+        tiers: list = list(C.Tier)
+        stinkn_unlocked = C.SECRET_SKIN_KEY in self.player.owned_skins
+        if stinkn_unlocked:
+            tiers.append(C.STINKN_AMMO_KEY)
         self.tier_cursor = max(0, min(len(tiers) - 1, self.tier_cursor))
 
         # ─── Header ────────────────────────────────────────────────────
@@ -2441,8 +2482,14 @@ class GameEngine:
             x = start_x + i * (card_w + gap)
             rect = pygame.Rect(x, card_y, card_w, card_h)
             self._tier_card_rects.append(rect)
-            is_unlocked = tier in unlocked
-            is_equipped = (tier == self.player.selected_tier)
+            is_stinkn = (tier == C.STINKN_AMMO_KEY)
+            if is_stinkn:
+                is_unlocked = stinkn_unlocked
+                is_equipped = self.player.stinkn_ammo_selected
+            else:
+                is_unlocked = tier in unlocked
+                is_equipped = (tier == self.player.selected_tier
+                                and not self.player.stinkn_ammo_selected)
             is_focused = (i == self.tier_cursor)
 
             # Subtle card background (warm for focused).
@@ -2464,7 +2511,12 @@ class GameEngine:
             ccx = x + card_w // 2
 
             # Tier sprite — always visible, just dimmed when locked.
-            spr = pygame.transform.scale(sprites.player_sprite(tier), (80, 80))
+            if is_stinkn:
+                # Larger purple-fireball icon for the synthetic Stink'n card.
+                base = sprites.stinkn_projectile_sprite()
+                spr = pygame.transform.scale(base, (80, 80))
+            else:
+                spr = pygame.transform.scale(sprites.player_sprite(tier), (80, 80))
             if not is_unlocked:
                 dim = pygame.Surface((80, 80), pygame.SRCALPHA)
                 dim.fill((0, 0, 0, 140))
@@ -2475,8 +2527,9 @@ class GameEngine:
             # Name row — shrink-to-fit so wider names like "COWRIE SHELLS"
             # don't overflow narrow cards.
             name_color = C.WHITE if is_unlocked else (130, 130, 140)
-            name = self.font_med.render(
-                C.CURRENCY_NAME[tier].upper(), True, name_color)
+            display_name = (C.STINKN_AMMO_NAME if is_stinkn
+                             else C.CURRENCY_NAME[tier]).upper()
+            name = self.font_med.render(display_name, True, name_color)
             if name.get_width() > card_w - 16:
                 scale = (card_w - 16) / name.get_width()
                 name = pygame.transform.scale(
@@ -2489,6 +2542,10 @@ class GameEngine:
                 state = self.font_small.render("EQUIPPED", True, C.GOLD_YELLOW)
             elif is_unlocked:
                 state = self.font_small.render("owned", True, (180, 180, 180))
+            elif is_stinkn:
+                # Locked Stink'n card never shows here (only appended once
+                # the skin is owned) but keep the branch defensive.
+                state = self.font_small.render("Locked", True, (220, 180, 100))
             else:
                 state = self.font_small.render(
                     f"{C.TIER_ENERGY_COST[tier]} Energy",
@@ -2497,17 +2554,26 @@ class GameEngine:
 
         # ─── One-line tagline strip for the focused tier ──────────────
         focused_tier = tiers[self.tier_cursor]
-        tag = _TIER_TAGLINE.get(focused_tier, "")
+        focused_is_stinkn = (focused_tier == C.STINKN_AMMO_KEY)
+        if focused_is_stinkn:
+            tag = C.STINKN_AMMO_TAGLINE
+        else:
+            tag = _TIER_TAGLINE.get(focused_tier, "")
         if tag:
             tag_y = card_y + card_h + 32
             self._center(self.font_small.render(tag, True, (200, 200, 200)), tag_y)
 
         # ─── Compact footer ───────────────────────────────────────────
         next_tier = self.player.next_unlock_tier()
-        if next_tier is not None and focused_tier == next_tier and \
+        if focused_is_stinkn:
+            already = self.player.stinkn_ammo_selected
+            action_hint = "" if already else "[Enter] equip"
+        elif next_tier is not None and focused_tier == next_tier and \
                 focused_tier not in unlocked:
             action_hint = "[Enter] unlock"
-        elif focused_tier in unlocked and focused_tier != self.player.selected_tier:
+        elif focused_tier in unlocked and (
+                focused_tier != self.player.selected_tier
+                or self.player.stinkn_ammo_selected):
             action_hint = "[Enter] equip"
         else:
             action_hint = ""
@@ -2617,10 +2683,14 @@ class GameEngine:
         for e in lvl.enemies:
             e.draw(self.screen)
         for p in lvl.player_projectiles:
-            # Stink'n Candle skin overrides every tier's ammo art with a
-            # purple-fire fireball. Damage stays at the equipped tier's
-            # value — purely cosmetic.
-            if self.player.skin == C.SECRET_SKIN_KEY:
+            # v0.13.75: Stink'n Purple ammo (selected on the Currency screen
+            # once the Stink'n Candle skin is unlocked) overrides the tier
+            # art with an oversized purple fireball AND boosts damage to
+            # STINKN_AMMO_DAMAGE. Equipped skin alone still drives the
+            # smaller cosmetic purple fireball as before.
+            if p.stinkn and not p.is_powerup:
+                spr = sprites.stinkn_projectile_sprite()
+            elif self.player.skin == C.SECRET_SKIN_KEY:
                 spr = sprites.stinkn_fireball_sprite(p.is_powerup)
             else:
                 spr = sprites.projectile_sprite(p.tier, p.is_powerup)

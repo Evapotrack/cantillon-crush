@@ -32,6 +32,10 @@ class Projectile:
     speed: float = 720.0
     pierces_remaining: int = 1
     is_powerup: bool = False    # True = temporary orange insta-kill beam
+    # Stink'n Candle special-ammo flag (v0.13.75): when True, the projectile
+    # is drawn as an oversized purple fireball instead of the tier sprite
+    # and uses STINKN_AMMO_DAMAGE for its impact calc.
+    stinkn: bool = False
     # Attachment radiator state — the projectile periodically emits sparks
     # (cannabis leaves, energy swords, etc.) while in flight.
     attachment: str = ""        # attachment key ("" = none)
@@ -106,6 +110,9 @@ class Player:
     # can clamp pierce + invuln below their defaults.
     max_laser_pierce: int = field(default_factory=lambda: C.LASER_PIERCE_MAX)
     invuln_after_hit: float = field(default_factory=lambda: C.PLAYER_INVULN_AFTER_HIT)
+    # v0.13.75: Stink'n Candle special-ammo toggle. Only meaningful once
+    # the SECRET_SKIN_KEY is in owned_skins; otherwise stays False.
+    stinkn_ammo_selected: bool = False
 
     # ─── Tier / economy queries ──────────────────────────────────────────
 
@@ -201,6 +208,8 @@ class Player:
     def damage_per_shot(self) -> int:
         if self.powerup_active:
             return C.POWERUP_DAMAGE
+        if self.stinkn_ammo_selected:
+            return C.STINKN_AMMO_DAMAGE
         return C.TIER_CONFIG[self.selected_tier][0]
 
     @property
@@ -245,6 +254,7 @@ class Player:
             pierces = self.max_laser_pierce if tier == C.Tier.SATOSHI_LASER else 1
             proj = Projectile(x=self.x, y=self.y - 20, tier=tier,
                               pierces_remaining=pierces,
+                              stinkn=self.stinkn_ammo_selected,
                               attachment=self.attachment)
         return [proj]
 

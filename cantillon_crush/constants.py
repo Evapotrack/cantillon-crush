@@ -364,6 +364,17 @@ SKIN_COST = {k: c for k, _n, c in SKINS}
 SECRET_SKIN_KEY = "stinkn_candle"
 SECRET_SKIN_NAME = "Stink'n Candle"
 SECRET_SKIN_DESC = "The reward for surviving Jekyll Island. Auto-unlocked."
+
+# v0.13.75: when the Stink'n Candle skin is unlocked, the player gains
+# access to a special ammo — large purple Stink'n fireballs — that
+# appears as a 6th option on the Currency screen. Damage sits between
+# Bitcoin (5) and Laser (10) so Laser is still a meaningful endgame
+# unlock for damage-per-shot. Projectile is rendered ~1.3x normal size.
+STINKN_AMMO_KEY = "stinkn_purple"
+STINKN_AMMO_NAME = "Stink'n Purple"
+STINKN_AMMO_TAGLINE = "Oversized purple fireball. Bestowed by the Candle."
+STINKN_AMMO_DAMAGE = 8
+STINKN_AMMO_PROJECTILE_SCALE = 1.30
 # "Ridiculous-but-fair" buyout: ~25M Energy — well above the minimum grind
 # floor for the legit unlock path. Anyone willing to pay this much has played
 # enough that handing over the cosmetic is fine. Tunable. Applied to every
