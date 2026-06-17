@@ -1315,7 +1315,8 @@ class GameEngine:
         sw, sh = self.screen.get_size()
         self._center(self.font_med.render("Character Select", True, C.BITCOIN_ORANGE), 36)
         assert self.profile is not None and self.player is not None
-        unlocked = self.profile.get_unlocked_tiers()
+        # Read from the live Player so we don't depend on profile-sync ordering.
+        unlocked = self.player.unlocked_tiers()
         tiers = list(C.Tier)
         card_w = (sw - 80) // len(tiers)
         card_h = 150
