@@ -344,18 +344,19 @@ class GameEngine:
             # 0.07 -> 0.10/level. By L3 the banker is firing ~33% faster
             # than L1 instead of ~18%, plus L3+ now spawns the red note.
             base_banker_mult = (1.0 + 0.12 * (level_number - 1)) * C.GLOBAL_DIFFICULTY_MULT
-            if in_laser_block:
-                base_banker_mult *= C.LASER_BLOCK_BANKER_MULT
+            # v0.13.56: Laser-block bonuses now graduated per-level via the
+            # LASER_BLOCK_TUNING dict so L15 isn't a brick wall.
+            base_banker_mult *= C.laser_block_setting(level_number, "banker_mult", 1.0)
             banker.level_difficulty_multiplier = base_banker_mult
-            floor = C.LASER_BLOCK_SPAWN_FLOOR if in_laser_block else 0.4
+            floor = C.laser_block_setting(level_number, "spawn_floor", 0.40)
             spawn_interval = max(
                 floor, (ENEMY_SPAWN_INTERVAL_BASE - (level_number - 1) * 0.10)
                 / C.GLOBAL_DIFFICULTY_MULT)
             # v0.13.43: bumped 55+9L -> 65+10L after L1/L2 too-easy report.
             # L1: 64 -> 75, L17: 208 -> 235.
             enemies_to_spawn = int(65 + level_number * 10)
-            if in_laser_block:
-                enemies_to_spawn = int(enemies_to_spawn * C.LASER_BLOCK_COUNT_MULT)
+            enemies_to_spawn = int(enemies_to_spawn
+                                    * C.laser_block_setting(level_number, "count_mult", 1.0))
             # Kardashev bonus level (L18): roughly double the spawn density
             # and count of L17. Combined with KARDASHEV_LEVEL_ENEMY_HP_MULT
             # this gives the alien chaff real teeth against Laser+Pirate
@@ -373,12 +374,16 @@ class GameEngine:
         self.player.y = C.BASE_HEIGHT - 60
         self.player.run_energy = 0
         self.player.move_left = self.player.move_right = False
-        # Laser-block (L15-L17) clamps pierce + lives + invuln so mistakes
-        # actually punish and one Laser shot can't sweep the screen.
+        # Laser-block (L15-L17) per-level clamps on pierce + lives + invuln,
+        # graduated via LASER_BLOCK_TUNING so L15 starts gentle and L17 is
+        # the brutal final fight (v0.13.56).
         if level_number in C.LASER_BLOCK_LEVELS:
-            self.player.lives = C.LASER_BLOCK_LIVES
-            self.player.max_laser_pierce = C.LASER_BLOCK_LASER_PIERCE
-            self.player.invuln_after_hit = C.LASER_BLOCK_INVULN
+            self.player.lives = C.laser_block_setting(
+                level_number, "lives", C.PLAYER_START_LIVES)
+            self.player.max_laser_pierce = C.laser_block_setting(
+                level_number, "pierce", C.LASER_PIERCE_MAX)
+            self.player.invuln_after_hit = C.laser_block_setting(
+                level_number, "invuln", C.PLAYER_INVULN_AFTER_HIT)
         else:
             self.player.lives = C.PLAYER_START_LIVES
             self.player.max_laser_pierce = C.LASER_PIERCE_MAX
@@ -1028,10 +1033,15 @@ class GameEngine:
             mult = C.KARDASHEV_LEVEL_ENEMY_HP_MULT
         else:
             mult = C.standard_level_hp_mult(lvl.level_number)
+            # Laser-block HP bonus is now per-level (LASER_BLOCK_TUNING)
+            # so L15 doesn't get the L17 endgame multiplier.
+            mult *= C.laser_block_setting(lvl.level_number, "hp_mult", 1.0)
         if mult > 1.0:
             enemy.hp = max(1, int(round(enemy.hp * mult)))
-        if lvl.level_number in C.LASER_BLOCK_LEVELS:
-            enemy.speed_modifier *= C.LASER_BLOCK_ENEMY_SPEED_MULT
+        # Enemy speed bonus is also per-level in the Laser block.
+        speed_bonus = C.laser_block_setting(lvl.level_number, "speed_mult", 1.0)
+        if speed_bonus != 1.0:
+            enemy.speed_modifier *= speed_bonus
 
     def _tick_world_events(self, dt: float) -> None:
         """Advance asteroid/UFO cooldowns, roll new spawns, update active

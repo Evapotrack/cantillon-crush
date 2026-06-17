@@ -209,32 +209,49 @@ STANDARD_HP_GROWTH_PER_LEVEL = 0.09
 # all in the block), and a 1.4x enemy speed multiplier so the player
 # has to track and dodge instead of camp-and-spray. Spark damage in the
 # Laser block also half-strength.
-LASER_BLOCK_HP_BONUS_MULT = 3.0
-LASER_BLOCK_SPAWN_FLOOR = 0.14
-# v0.13.55: count mult 1.80 -> 1.40 after L15 "too many enemies" report.
-# L15: 387 -> 301 enemies. Density still up vs standard but no longer
-# crushing for the start of the Laser block.
-LASER_BLOCK_COUNT_MULT = 1.40
-LASER_BLOCK_BANKER_MULT = 1.40
-LASER_BLOCK_LASER_PIERCE = 1   # no multi-hit in the Laser block
-# v0.13.45: standard lives dropped to 2, so the laser block goes to 1.
-LASER_BLOCK_LIVES = 1
-LASER_BLOCK_INVULN = 0.6
-LASER_BLOCK_ENEMY_SPEED_MULT = 1.40  # 40% faster enemies
-LASER_BLOCK_SPARK_DAMAGE_MULT = 0.5  # attachments deal half damage
 LASER_BLOCK_LEVELS = range(15, 18)  # L15, L16, L17
+LASER_BLOCK_SPARK_DAMAGE_MULT = 0.5  # attachments deal half damage across the block
+
+# v0.13.56 structural review: Laser block previously applied uniform
+# endgame bonuses (3x HP, 1.4x count, 1.4x banker, 1.4x speed, 1 life,
+# 0.6s invuln, pierce 1, 0.14s spawn floor) at L15 entry — calibrated
+# for a player with Laser + Pirate Sword. Most players reach L15 still
+# on Bitcoin, so the first level of the block was a brick wall instead
+# of an arc. Gradient across the three levels so L15 is a meaningful
+# step up from L14, L17 is the final-boss difficulty:
+LASER_BLOCK_TUNING = {
+    15: {  # entry point — just step harder than L14
+        "hp_mult": 1.6, "count_mult": 1.05, "banker_mult": 1.10,
+        "spawn_floor": 0.30, "lives": 2, "invuln": 1.0,
+        "pierce": 3, "speed_mult": 1.15,
+    },
+    16: {  # middle — bridge to final
+        "hp_mult": 2.2, "count_mult": 1.20, "banker_mult": 1.25,
+        "spawn_floor": 0.22, "lives": 2, "invuln": 0.8,
+        "pierce": 2, "speed_mult": 1.25,
+    },
+    17: {  # final standard level — the real fight
+        "hp_mult": 3.0, "count_mult": 1.40, "banker_mult": 1.40,
+        "spawn_floor": 0.16, "lives": 1, "invuln": 0.6,
+        "pierce": 1, "speed_mult": 1.40,
+    },
+}
+
+
+def laser_block_setting(level_number: int, key: str, default):
+    """Look up a Laser-block per-level tuning value; falls back to default
+    if the level isn't in the block."""
+    return LASER_BLOCK_TUNING.get(level_number, {}).get(key, default)
 
 
 def standard_level_hp_mult(level_number: int) -> float:
     """HP multiplier for standard-level enemies. 1.0 below the growth-start
     level; grows linearly above it. Stops at the bonus/secret levels which
-    use their own dedicated mults. The Laser block (L15-L17) gets an
-    additional bonus multiplier so it actually punishes Bitcoin loadouts."""
+    use their own dedicated mults. The Laser block's per-level HP bonus is
+    no longer stacked here — game.py applies it via LASER_BLOCK_TUNING so
+    L15/L16/L17 each get their own scaling."""
     delta = level_number - STANDARD_HP_GROWTH_START_LEVEL
-    base = 1.0 + max(0.0, STANDARD_HP_GROWTH_PER_LEVEL * delta)
-    if level_number in LASER_BLOCK_LEVELS:
-        base *= LASER_BLOCK_HP_BONUS_MULT
-    return base
+    return 1.0 + max(0.0, STANDARD_HP_GROWTH_PER_LEVEL * delta)
 
 
 def tier_for_level(level_number: int) -> "Tier":
