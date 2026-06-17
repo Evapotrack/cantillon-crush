@@ -17,18 +17,18 @@ import pygame
 from cantillon_crush import constants as C
 
 # Sprite dimensions (sized for the 1280x720 play area)
-# Sprite dimensions bumped ~30% on 2026-06-17 (v0.13.1) for better
-# laptop-screen UX at the 70%-scale window. Banker left unchanged because
-# it's already the largest sprite and its draw uses a lot of hardcoded
-# pixel coordinates that don't scale automatically.
-PLAYER_W = 64
-PLAYER_H = 64
+# Sprite dimensions. Player + projectile bumped another +25% on
+# 2026-06-17 (v0.13.6 — was 64x64 + 16x26 from v0.13.1's +30% pass).
+# Drawing happens at the original 48x48 / 12x20 base, smoothscaled at
+# the end of each sprite function. Enemy and banker dimensions unchanged.
+PLAYER_W = 80
+PLAYER_H = 80
 ENEMY_W = 48
 ENEMY_H = 48
 BANKER_W = 96
 BANKER_H = 72
-PROJECTILE_W = 16
-PROJECTILE_H = 26
+PROJECTILE_W = 20
+PROJECTILE_H = 32
 
 # Cache so we don't regenerate sprites every frame
 _SPRITE_CACHE: dict[str, pygame.Surface] = {}
