@@ -92,14 +92,22 @@ def _profiles_dir() -> Path:
     import sys
 
     env_override = os.environ.get("CANTILLON_CRUSH_PROFILES_DIR")
+    # Treat empty-string env var the same as 'unset' here too — the test
+    # harness uses monkeypatch.setenv which would otherwise leak writes
+    # into the real per-user data dir (code-review #14, low-priority).
     if env_override:
         dir_path = Path(env_override)
         dir_path.mkdir(parents=True, exist_ok=True)
         return dir_path
 
-    legacy = Path(C.PROFILES_DIR)
-    if legacy.is_dir() and any(legacy.glob("*.json")):
-        return legacy
+    # Legacy cwd-relative probe ONLY applies in dev / source-tree mode.
+    # In a frozen .app the cwd is unrelated to the project and can hijack
+    # the save location if an unrelated 'profiles/' dir happens to exist
+    # there (closes code-review #6).
+    if not getattr(sys, "frozen", False):
+        legacy = Path(C.PROFILES_DIR)
+        if legacy.is_dir() and any(legacy.glob("*.json")):
+            return legacy
 
     app_name = "Cantillon Crush"
     if sys.platform == "darwin":

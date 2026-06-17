@@ -125,19 +125,21 @@ def main() -> int:
         print("\nNo measurements; cannot compute gains.", file=sys.stderr)
         return 1
 
-    # Reference = LOUDEST track. We can only attenuate (pygame's set_volume
-    # is bounded above by 1.0), so we line everyone up at the loudest level.
-    ref_key, ref_db = max(results.items(), key=lambda kv: kv[1])
+    # Reference = QUIETEST track. We can only attenuate (pygame.set_volume
+    # is bounded above by 1.0), so line everyone DOWN to match the quietest.
+    # Previously this used max(), which produced gains > 1.0 that all got
+    # clamped to 1.0 — making the script a no-op (code-review #5).
+    ref_key, ref_db = min(results.items(), key=lambda kv: kv[1])
     print(f"\nReference (loudest) track: {ref_key}  @  {ref_db:+.2f} dB")
     print("\nPaste this into cantillon_crush/audio.py as _TRACK_GAIN:")
     print()
     print("_TRACK_GAIN: dict[str, float] = {")
     for key, db in sorted(results.items()):
-        # gain = 10 ** ((target - measured) / 20); we want each track to land
-        # at ref_db. Since ref is the loudest, every gain <= 1.0.
+        # gain = 10 ** ((target - measured) / 20). Since ref is the QUIETEST,
+        # target <= measured, so every gain <= 1.0 (the ref track itself gets
+        # gain = 1.0; everything louder gets attenuated down to match it).
         gain = 10 ** ((ref_db - db) / 20)
-        # Clamp paranoia: cap at 1.0 in case of measurement noise.
-        gain = min(1.0, gain)
+        gain = min(1.0, gain)   # safety clamp against measurement noise
         print(f"    {key!r:24}: {gain:.3f},")
     print("}")
     return 0

@@ -43,6 +43,14 @@ GAMEPLAY_VOLUME = 0.45  # slightly quieter so SFX (planned) can sit on top
 #
 # Default = 1.0; populate this with measured offsets when we have ReplayGain
 # numbers. Run scripts/measure_audio_levels.py to regenerate the values.
+# Per-level intro-skip in seconds — for tracks with long uneventful intros,
+# specify how many seconds to skip before the loop starts. Applies to
+# gameplay tracks only (the menu theme always starts at 0:00).
+_LEVEL_AUDIO_OFFSET: dict[int, float] = {
+    1: 10.0,   # L1 cowrie track has a slow ~10s intro; skip into the groove
+}
+
+
 _TRACK_GAIN: dict[str, float] = {
     # Conservative defaults pulled in by ear from the source MP3s:
     # - menu_theme is loudest (full-mix track), trim slightly
@@ -113,17 +121,28 @@ def _track_path(key: str) -> Path | None:
 
 
 def init() -> bool:
-    """Initialize the pygame mixer. Idempotent. Returns True if audio is ready."""
+    """Initialize the pygame mixer. Idempotent. Returns True if audio is ready.
+
+    Retries silently if a previous attempt failed (closes code-review #8 —
+    Bluetooth audio that connects 3s after launch shouldn't permanently
+    silence the game). Successful inits are cached; failures are NOT cached.
+    """
     global _MIXER_OK
-    if _MIXER_OK is not None:
-        return _MIXER_OK
+    if _MIXER_OK is True:
+        return True
     try:
         # 44.1 kHz / 16-bit / stereo — matches the menu theme MP3.
+        # NOTE: pre_init only affects the NEXT mixer.init(), and is a no-op
+        # if pygame.init() already auto-initialized the mixer (code-review
+        # #13). It's still cheap and harmless on first launch.
         pygame.mixer.pre_init(frequency=44100, size=-16, channels=2, buffer=1024)
         pygame.mixer.init()
         _MIXER_OK = True
-    except (pygame.error, RuntimeError):
-        _MIXER_OK = False
+    except (pygame.error, RuntimeError, OSError):
+        # Don't cache the failure — next call will retry. OSError covers
+        # ALSA / CoreAudio device-busy errors that aren't pygame.error.
+        _MIXER_OK = None
+        return False
     return _MIXER_OK
 
 
@@ -140,9 +159,10 @@ def play_menu_music() -> None:
     try:
         if _LOADED_TRACK != "menu_theme":
             pygame.mixer.music.load(str(path))
-            _LOADED_TRACK = "menu_theme"
         pygame.mixer.music.set_volume(_effective_volume("menu_theme", MENU_VOLUME))
         pygame.mixer.music.play(loops=-1)
+        # Only commit cache state after play() succeeds (code-review #9).
+        _LOADED_TRACK = "menu_theme"
         _CURRENT_TRACK = "menu_theme"
     except pygame.error:
         # If playback fails (e.g. no audio device on the host), don't crash —
@@ -169,11 +189,18 @@ def play_gameplay_music(level_number: int) -> None:
         # No track for this tier on disk yet — fall through to silence.
         stop_music()
         return
+    start_offset = _LEVEL_AUDIO_OFFSET.get(level_number, 0.0)
     try:
         pygame.mixer.music.load(str(path))
-        _LOADED_TRACK = track
         pygame.mixer.music.set_volume(_effective_volume(track, GAMEPLAY_VOLUME))
-        pygame.mixer.music.play(loops=-1)
+        # pygame.mixer.music.play(start=N) seeks to N seconds in BEFORE
+        # playback begins. Looping after that point repeats the WHOLE
+        # track (loop point is start of file), which is what we want.
+        pygame.mixer.music.play(loops=-1, start=start_offset)
+        # Set _LOADED_TRACK + _CURRENT_TRACK only after play() succeeds,
+        # so a mid-call error doesn't leave the cache lying about state
+        # (closes code-review finding #9).
+        _LOADED_TRACK = track
         _CURRENT_TRACK = track
     except pygame.error:
         _CURRENT_TRACK = None

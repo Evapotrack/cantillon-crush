@@ -146,8 +146,15 @@ class GameEngine:
         """Append a toast to the queue (drains one at a time as each expires)."""
         if not self.message:
             self.show_message(text, duration, color)
-        else:
-            self.toast_queue.append((text, duration, color))
+            return
+        # Cap queue depth so a cascading milestone unlock doesn't lock the
+        # UI for 20+ seconds of forced toasts (closes code-review #11).
+        # Dedupe consecutive identical messages, then drop oldest beyond cap.
+        if self.toast_queue and self.toast_queue[-1][0] == text:
+            return
+        self.toast_queue.append((text, duration, color))
+        while len(self.toast_queue) > 4:
+            self.toast_queue.pop(0)
 
     def _init_player_from_profile(self) -> None:
         assert self.profile is not None
@@ -655,10 +662,17 @@ class GameEngine:
         if key not in tier_keys:
             return
         tier = tier_keys[key]
-        if tier in self.profile.get_unlocked_tiers():
-            self.profile.select_tier(tier)
+        # Read from the live Player snapshot so this matches what the draw
+        # shows (closes code-review #4 — v0.9.2 fixed this on the draw side
+        # but left the handler reading the Profile snapshot, which lags one
+        # save cycle behind the Player).
+        if tier in self.player.unlocked_tiers():
             self.player.selected_tier = tier
-            self._save_profile()  # auto-save on currency selection
+            # Sync to profile directly; _save_profile will mirror it. Avoid
+            # profile.select_tier() because it validates against the stale
+            # profile snapshot rather than the live player state.
+            self.profile.selected_tier = tier.value
+            self._save_profile()
             self.show_message("Currency Saved", 1.5)
         else:
             # Only the *immediate* next tier is purchasable.
@@ -1228,8 +1242,12 @@ class GameEngine:
         assert self.profile is not None and self.player is not None
 
         # Stink'n logo at the top, with "In Honor of" header above the candles.
-        logo = sprites.stinkn_logo(min(320, sw - 80))
-        self.screen.blit(logo, logo.get_rect(center=(sw // 2, 52)))
+        # Center the logo near the top, accounting for its full height so
+        # nothing clips off-screen (closes code-review #2 — the logo grew
+        # ~85% taller in v0.9.0 but the y center stayed at 52).
+        logo = sprites.stinkn_logo(min(280, sw - 80))
+        logo_y = logo.get_height() // 2 + 12
+        self.screen.blit(logo, logo.get_rect(center=(sw // 2, logo_y)))
         hdr = self.font_small.render(
             "Milestones — In Honor of Stink'n", True, C.STINKN_YELLOW)
         self.screen.blit(hdr, hdr.get_rect(center=(sw // 2, logo.get_height() + 18)))

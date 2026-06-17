@@ -179,6 +179,15 @@ def draw_icon(size: int) -> pygame.Surface:
         pygame.draw.circle(disc, (255, 120, 120), (ex, eye_y), f(0.016))
         pygame.draw.circle(disc, LASER_HOT, (ex, eye_y), f(0.007))
 
+    # Mask `disc` to the circular silhouette before compositing — otherwise
+    # the cloak ellipse + drop-shadow circle paint opaque pixels past the
+    # disc rim where the gradient never reached (closes code-review #1).
+    # BLEND_RGBA_MIN takes per-channel min, so an alpha-only circular mask
+    # zeros the alpha outside the circle and leaves the interior untouched.
+    mask = pygame.Surface((size, size), pygame.SRCALPHA)
+    pygame.draw.circle(mask, (255, 255, 255, 255), (cx, cy), R)
+    disc.blit(mask, (0, 0), special_flags=pygame.BLEND_RGBA_MIN)
+
     # Composite the finished disc onto the transparent icon surface.
     surf.blit(disc, (0, 0))
 

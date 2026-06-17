@@ -37,7 +37,10 @@ echo "Source __version__: ${SOURCE_VERSION}"
 
 # 1. Kill any running copy of the app so we can overwrite it cleanly.
 echo "Closing any running instance..."
-pkill -f "${APP_NAME}" 2>/dev/null || true
+# Exact process-name match only — `-f` (full argv) was killing any editor
+# or terminal whose command line contained the project path
+# (closes code-review #10).
+pkill -x "${APP_NAME}" 2>/dev/null || true
 osascript -e "tell application \"${APP_NAME}\" to quit" 2>/dev/null || true
 sleep 1 || true
 
@@ -100,6 +103,14 @@ if [[ -f "${INFO_PLIST_DIST}" ]] && command -v /usr/libexec/PlistBuddy >/dev/nul
         -c "Delete :CFBundleVersion" "${INFO_PLIST_DIST}" 2>/dev/null || true
     /usr/libexec/PlistBuddy \
         -c "Add :CFBundleVersion string ${SOURCE_VERSION}" "${INFO_PLIST_DIST}"
+    # Re-sign the bundle so the seal includes the modified Info.plist —
+    # otherwise Gatekeeper rejects the .app on AirDrop / quarantine
+    # (closes code-review #7). Ad-hoc signature (-) is what PyInstaller
+    # used originally, so this re-applies the same signing identity.
+    if command -v codesign >/dev/null 2>&1; then
+        codesign --force --deep --sign - "dist/${APP_NAME}.app" 2>&1 \
+            | grep -v "replacing existing signature" || true
+    fi
 fi
 
 # 6b. Install to Desktop + bust macOS caches.

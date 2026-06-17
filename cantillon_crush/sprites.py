@@ -267,63 +267,219 @@ def enemy_sprite(enemy_type: C.EnemyType, denomination: str = "$",
 
 
 def banker_sprite(archetype: C.BankerArchetype) -> pygame.Surface:
-    """Return a 64x48 banker boss sprite."""
+    """Return a 96x72 banker boss sprite — central-banker caricature.
+
+    Fully redrawn 2026-06-17 from stick-figure rectangles to a proper
+    head-and-shoulders portrait with collared suit, lapels, shirt + tie,
+    distinct face geometry, and per-archetype accessories. Same 96x72
+    canvas so no callers move.
+    """
     key = f"banker_{archetype.value}"
     if key in _SPRITE_CACHE:
         return _SPRITE_CACHE[key]
 
     surf = _new_surface(BANKER_W, BANKER_H)
     _, _, theme_color, _ = C.BANKER_CONFIG[archetype]
+    cx = BANKER_W // 2
 
-    # Body: rectangular "suit"
-    pygame.draw.rect(surf, theme_color, (8, 16, BANKER_W - 16, BANKER_H - 16))
-    # Head: skin-tone circle
-    _draw_filled_circle(surf, (240, 200, 170), (BANKER_W // 2, 14), 10)
-    # Eyes
-    pygame.draw.circle(surf, C.BLACK, (BANKER_W // 2 - 4, 13), 1)
-    pygame.draw.circle(surf, C.BLACK, (BANKER_W // 2 + 4, 13), 1)
+    skin = (235, 195, 165)
+    skin_shadow = (190, 150, 125)
+    ink = (12, 10, 14)
+    suit = theme_color
+    suit_dark = tuple(max(0, c - 50) for c in theme_color[:3])
+    suit_light = tuple(min(255, c + 35) for c in theme_color[:3])
+    shirt = (240, 240, 245)
 
-    # Money printer in hands (small rectangle below body)
-    printer_color = (60, 60, 60)
-    pygame.draw.rect(surf, printer_color, (BANKER_W // 2 - 8, BANKER_H - 8, 16, 6))
+    # ─── Suit/body: trapezoid shoulders + collared shirt + tie ──────
+    # Shoulders (wide trapezoid)
+    pygame.draw.polygon(surf, suit, [
+        (4, BANKER_H), (BANKER_W - 4, BANKER_H),
+        (BANKER_W - 18, 32), (18, 32),
+    ])
+    # Suit shadow under collar
+    pygame.draw.polygon(surf, suit_dark, [
+        (18, 32), (BANKER_W - 18, 32),
+        (BANKER_W - 22, 38), (22, 38),
+    ])
+    # Lapels (V-shape framing the shirt)
+    pygame.draw.polygon(surf, suit_light, [
+        (cx - 14, 32), (cx, 50), (cx - 6, 32),
+    ])
+    pygame.draw.polygon(surf, suit_light, [
+        (cx + 14, 32), (cx, 50), (cx + 6, 32),
+    ])
+    # White shirt triangle in the lapel V
+    pygame.draw.polygon(surf, shirt, [
+        (cx - 6, 32), (cx + 6, 32), (cx, 48),
+    ])
+    # Tie (defaults to deep red; overridden per archetype below)
+    tie_color = (165, 30, 35)
+    pygame.draw.polygon(surf, tie_color, [
+        (cx - 3, 36), (cx + 3, 36), (cx + 2, 50),
+        (cx, 56), (cx - 2, 50),
+    ])
 
-    # Archetype-specific accents
-    if archetype == C.BankerArchetype.HELICOPTER:
-        # Rotor on head
-        pygame.draw.line(surf, C.BLACK, (BANKER_W // 2 - 14, 2), (BANKER_W // 2 + 14, 2), 2)
-        pygame.draw.line(surf, C.BLACK, (BANKER_W // 2, 2), (BANKER_W // 2, 5), 2)
-    elif archetype == C.BankerArchetype.TECH_CBDC:
-        # Visor / glasses
-        pygame.draw.rect(surf, (40, 100, 200), (BANKER_W // 2 - 7, 11, 14, 4))
+    # ─── Head: skin-tone oval with neck, ears, jawline ──────────────
+    # Neck
+    pygame.draw.rect(surf, skin, (cx - 6, 26, 12, 8))
+    pygame.draw.line(surf, skin_shadow, (cx - 5, 30), (cx + 5, 30), 1)
+    # Head: an oval taller than wide for a more human shape
+    pygame.draw.ellipse(surf, skin, (cx - 12, 4, 24, 28))
+    # Jaw shading
+    pygame.draw.ellipse(surf, skin_shadow, (cx - 11, 22, 22, 10))
+    pygame.draw.ellipse(surf, skin, (cx - 11, 21, 22, 9))
+    # Ears
+    pygame.draw.ellipse(surf, skin, (cx - 14, 13, 4, 7))
+    pygame.draw.ellipse(surf, skin, (cx + 10, 13, 4, 7))
+    pygame.draw.ellipse(surf, skin_shadow, (cx - 13, 14, 2, 5))
+    pygame.draw.ellipse(surf, skin_shadow, (cx + 11, 14, 2, 5))
+
+    # ─── Default face: eyes + nose + mouth ──────────────────────────
+    # Eye sockets (slight shadow above)
+    pygame.draw.line(surf, skin_shadow, (cx - 7, 13), (cx - 3, 13), 1)
+    pygame.draw.line(surf, skin_shadow, (cx + 3, 13), (cx + 7, 13), 1)
+    # Pupils
+    pygame.draw.circle(surf, ink, (cx - 5, 15), 1)
+    pygame.draw.circle(surf, ink, (cx + 5, 15), 1)
+    # Nose: short vertical with subtle nostril
+    pygame.draw.line(surf, skin_shadow, (cx, 16), (cx, 20), 1)
+    pygame.draw.line(surf, ink, (cx - 1, 21), (cx + 1, 21), 1)
+    # Mouth: thin neutral line (overridden per archetype)
+    pygame.draw.line(surf, ink, (cx - 3, 25), (cx + 3, 25), 1)
+
+    # ─── Archetype-specific accessories ─────────────────────────────
+    if archetype == C.BankerArchetype.OLD_FED:
+        # Volcker-era: full white hair + receding hairline + bushy brows
+        pygame.draw.ellipse(surf, C.WHITE, (cx - 13, 3, 26, 8))
+        pygame.draw.ellipse(surf, (220, 220, 220), (cx - 11, 5, 22, 5))
+        # Bushy white eyebrows
+        pygame.draw.rect(surf, C.WHITE, (cx - 8, 12, 5, 2))
+        pygame.draw.rect(surf, C.WHITE, (cx + 3, 12, 5, 2))
+        # Reading glasses on the tip of the nose
+        pygame.draw.circle(surf, ink, (cx - 5, 19), 2, 1)
+        pygame.draw.circle(surf, ink, (cx + 5, 19), 2, 1)
+        pygame.draw.line(surf, ink, (cx - 3, 19), (cx + 3, 19), 1)
+
     elif archetype == C.BankerArchetype.HYPERINFLATION_REGIME:
-        # Sweat drop
-        pygame.draw.circle(surf, (100, 150, 255), (BANKER_W // 2 + 8, 18), 2)
-    elif archetype == C.BankerArchetype.OLD_FED:
-        # White hair fringe
-        pygame.draw.rect(surf, C.WHITE, (BANKER_W // 2 - 9, 7, 18, 3))
+        # Frantic: messy hair, wide-open mouth, sweat drops
+        pygame.draw.polygon(surf, (60, 40, 30), [
+            (cx - 12, 8), (cx - 8, 2), (cx - 3, 6),
+            (cx + 2, 2), (cx + 8, 5), (cx + 12, 9),
+            (cx + 11, 12), (cx - 11, 12),
+        ])
+        # Wide panic eyes
+        pygame.draw.circle(surf, C.WHITE, (cx - 5, 15), 2)
+        pygame.draw.circle(surf, C.WHITE, (cx + 5, 15), 2)
+        pygame.draw.circle(surf, ink, (cx - 5, 15), 1)
+        pygame.draw.circle(surf, ink, (cx + 5, 15), 1)
+        # Sweat drops
+        pygame.draw.circle(surf, (100, 180, 240), (cx + 11, 17), 2)
+        pygame.draw.circle(surf, (100, 180, 240), (cx - 11, 22), 2)
+        # Gritted-teeth mouth
+        pygame.draw.rect(surf, C.WHITE, (cx - 4, 24, 8, 3))
+        for tx in (cx - 3, cx - 1, cx + 1, cx + 3):
+            pygame.draw.line(surf, ink, (tx, 24), (tx, 27), 1)
+
+    elif archetype == C.BankerArchetype.TECH_CBDC:
+        # Sleek modern: side-parted dark hair, mirrored techno-visor, no mouth
+        pygame.draw.polygon(surf, (30, 28, 35), [
+            (cx - 12, 8), (cx - 12, 4), (cx + 12, 4),
+            (cx + 12, 11), (cx - 5, 11),
+        ])
+        # Full-width cyan visor (covers eye area)
+        pygame.draw.rect(surf, (20, 30, 50), (cx - 10, 13, 20, 5))
+        pygame.draw.rect(surf, (60, 180, 240), (cx - 9, 14, 18, 3))
+        # Visor highlight glint
+        pygame.draw.line(surf, C.WHITE, (cx - 7, 14), (cx - 4, 14), 1)
+        # Stoic flat mouth
+        pygame.draw.line(surf, ink, (cx - 4, 25), (cx + 4, 25), 1)
+
+    elif archetype == C.BankerArchetype.HELICOPTER:
+        # Bernanke caricature: spinning rotor blades above + chinstrap beard
+        # Rotor blades (motion-blur lines)
+        for blade_y_off in (-2, 0, 2):
+            pygame.draw.line(surf, ink,
+                             (cx - 22, 2 + blade_y_off),
+                             (cx + 22, 2 - blade_y_off), 1)
+        pygame.draw.circle(surf, ink, (cx, 2), 2)   # hub
+        # Bald top + side hair
+        pygame.draw.ellipse(surf, skin, (cx - 12, 4, 24, 12))
+        pygame.draw.rect(surf, (60, 50, 40), (cx - 13, 12, 4, 8))
+        pygame.draw.rect(surf, (60, 50, 40), (cx + 9, 12, 4, 8))
+        # Chinstrap beard along the jaw
+        pygame.draw.rect(surf, (60, 50, 40), (cx - 11, 22, 22, 4))
+
     elif archetype == C.BankerArchetype.GLOBALIST:
-        # Gold watch / chain
-        pygame.draw.rect(surf, C.GOLD_YELLOW, (BANKER_W // 2 - 4, 22, 8, 2))
+        # Slick suit: combed-back graying hair, smug smirk, gold pin on lapel
+        pygame.draw.polygon(surf, (80, 75, 80), [
+            (cx - 12, 9), (cx - 11, 3), (cx + 11, 3),
+            (cx + 12, 9), (cx - 12, 9),
+        ])
+        # Gray temple streak
+        pygame.draw.line(surf, C.WHITE, (cx - 11, 8), (cx - 11, 12), 1)
+        # Smug half-smile
+        pygame.draw.arc(surf, ink, (cx - 4, 22, 8, 6),
+                        math.radians(200), math.radians(340), 1)
+        # Gold lapel pin
+        pygame.draw.circle(surf, C.GOLD_YELLOW, (cx - 9, 38), 2)
+        pygame.draw.circle(surf, (200, 165, 30), (cx - 9, 38), 2, 1)
+
     elif archetype == C.BankerArchetype.JEKYLL_WARBURG:
-        # Warburg: round wire glasses + dark moustache (Kuhn Loeb partner).
-        pygame.draw.circle(surf, C.BLACK, (BANKER_W // 2 - 5, 13), 3, 1)
-        pygame.draw.circle(surf, C.BLACK, (BANKER_W // 2 + 5, 13), 3, 1)
-        pygame.draw.line(surf, C.BLACK, (BANKER_W // 2 - 2, 13), (BANKER_W // 2 + 2, 13), 1)
-        pygame.draw.rect(surf, (40, 30, 25), (BANKER_W // 2 - 6, 18, 12, 2))
+        # Paul Warburg: round wire-frame glasses, side-part dark hair, full
+        # dark moustache (the German banker who drafted the Fed's structure).
+        pygame.draw.polygon(surf, (40, 30, 25), [
+            (cx - 12, 8), (cx - 11, 3), (cx + 11, 3),
+            (cx + 12, 8), (cx - 5, 8), (cx - 7, 6),
+        ])
+        # Round wire glasses
+        pygame.draw.circle(surf, ink, (cx - 5, 15), 3, 1)
+        pygame.draw.circle(surf, ink, (cx + 5, 15), 3, 1)
+        pygame.draw.line(surf, ink, (cx - 2, 15), (cx + 2, 15), 1)
+        # Heavy dark moustache
+        pygame.draw.rect(surf, (35, 25, 22), (cx - 7, 21, 14, 3))
+        # Tie: blue (academic feel)
+        pygame.draw.polygon(surf, (40, 60, 120), [
+            (cx - 3, 36), (cx + 3, 36), (cx + 2, 50),
+            (cx, 56), (cx - 2, 50),
+        ])
+
     elif archetype == C.BankerArchetype.JEKYLL_ALDRICH:
-        # Aldrich: white walrus moustache + senator's bowtie.
-        pygame.draw.rect(surf, C.WHITE, (BANKER_W // 2 - 8, 18, 16, 3))
-        pygame.draw.rect(surf, C.WHITE, (BANKER_W // 2 - 9, 7, 18, 3))  # white hair
+        # Senator Aldrich: walrus white moustache, white hair, bowtie
+        pygame.draw.ellipse(surf, C.WHITE, (cx - 13, 3, 26, 9))
+        # Bushy white eyebrows
+        pygame.draw.rect(surf, C.WHITE, (cx - 9, 12, 6, 2))
+        pygame.draw.rect(surf, C.WHITE, (cx + 3, 12, 6, 2))
+        # Walrus moustache (drooping past mouth)
+        pygame.draw.ellipse(surf, C.WHITE, (cx - 9, 19, 18, 6))
+        pygame.draw.ellipse(surf, (220, 220, 220), (cx - 8, 20, 16, 4))
+        # No regular mouth — covered by moustache
+        # Bowtie instead of regular tie
         pygame.draw.polygon(surf, (180, 30, 30), [
-            (BANKER_W // 2 - 6, 24), (BANKER_W // 2 + 6, 24),
-            (BANKER_W // 2 + 3, 30), (BANKER_W // 2 - 3, 30)])
+            (cx - 8, 34), (cx - 2, 38), (cx - 8, 42),
+        ])
+        pygame.draw.polygon(surf, (180, 30, 30), [
+            (cx + 8, 34), (cx + 2, 38), (cx + 8, 42),
+        ])
+        pygame.draw.rect(surf, (180, 30, 30), (cx - 2, 36, 4, 4))
+
     elif archetype == C.BankerArchetype.JEKYLL_VANDERLIP:
-        # Vanderlip: pince-nez glasses + slicked dark hair.
-        pygame.draw.rect(surf, (30, 25, 20), (BANKER_W // 2 - 9, 6, 18, 4))
-        pygame.draw.line(surf, C.BLACK,
-                         (BANKER_W // 2 - 6, 13), (BANKER_W // 2 + 6, 13), 1)
-        pygame.draw.circle(surf, C.BLACK, (BANKER_W // 2 - 4, 13), 2, 1)
-        pygame.draw.circle(surf, C.BLACK, (BANKER_W // 2 + 4, 13), 2, 1)
+        # Frank Vanderlip: slick black hair, pince-nez glasses, narrow face
+        pygame.draw.polygon(surf, (25, 20, 18), [
+            (cx - 12, 7), (cx - 12, 3), (cx + 12, 3),
+            (cx + 12, 7), (cx + 6, 9), (cx - 6, 9),
+        ])
+        # Pince-nez glasses (lens-only, no temples) with thin connector
+        pygame.draw.line(surf, ink, (cx - 6, 14), (cx + 6, 14), 1)
+        pygame.draw.circle(surf, ink, (cx - 4, 15), 2, 1)
+        pygame.draw.circle(surf, ink, (cx + 4, 15), 2, 1)
+        pygame.draw.line(surf, ink, (cx - 2, 15), (cx + 2, 15), 1)
+        # Thin neutral mouth
+        pygame.draw.line(surf, ink, (cx - 3, 24), (cx + 3, 24), 1)
+        # Banker's tie: green (National City Bank colors)
+        pygame.draw.polygon(surf, (30, 90, 60), [
+            (cx - 3, 36), (cx + 3, 36), (cx + 2, 50),
+            (cx, 56), (cx - 2, 50),
+        ])
 
     _SPRITE_CACHE[key] = surf
     return surf
@@ -1184,22 +1340,37 @@ def attachment_spark_sprite(attachment_key: str, size: int = 18,
 
 
 def _stinkn_logo_path():
-    """Return a Path to a user-supplied Stink'n logo if present, else None."""
+    """Return a Path to a user-supplied Stink'n logo if present, else None.
+
+    Searches both the source-tree layout AND the PyInstaller frozen-bundle
+    _MEIPASS layout, so the real logo loads correctly inside a packaged
+    .app (closes code-review #3 — previously the bundled logo.jpeg was
+    invisible to the frozen .app because this loader didn't check _MEIPASS).
+    """
+    import sys
     from pathlib import Path
-    assets = Path(__file__).resolve().parent.parent / "assets" / "stinkn"
-    if not assets.is_dir():
-        return None
-    candidates = [
-        C.STINKN_LOGO_FILENAME + ext for ext in (".png", ".jpg", ".jpeg", "")
-    ] + ["logo.png", "logo.jpg", "logo.jpeg"]
-    for name in candidates:
-        p = assets / name
-        if p.is_file():
-            return p
-    # Any image in the folder as a last resort.
-    for p in sorted(assets.iterdir()):
-        if p.suffix.lower() in (".png", ".jpg", ".jpeg"):
-            return p
+    pkg_dir = Path(__file__).resolve().parent
+    candidates_dirs = [
+        pkg_dir.parent / "assets" / "stinkn",                    # source layout
+        pkg_dir / "assets" / "stinkn",                            # alt
+    ]
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        candidates_dirs.append(Path(meipass) / "assets" / "stinkn")
+    for assets in candidates_dirs:
+        if not assets.is_dir():
+            continue
+        candidates = [
+            C.STINKN_LOGO_FILENAME + ext for ext in (".png", ".jpg", ".jpeg", "")
+        ] + ["logo.png", "logo.jpg", "logo.jpeg"]
+        for name in candidates:
+            p = assets / name
+            if p.is_file():
+                return p
+        # Any image in the folder as a last resort.
+        for p in sorted(assets.iterdir()):
+            if p.suffix.lower() in (".png", ".jpg", ".jpeg"):
+                return p
     return None
 
 
