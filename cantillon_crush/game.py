@@ -471,10 +471,10 @@ class GameEngine:
                 self.pending_unlock_confirm = False
                 self._to(GameState.CHARACTER_SELECT)
             elif key == pygame.K_3:
-                self._to(GameState.SKIN_SELECT)
-            elif key == pygame.K_4:
                 self.attachment_cursor = 0
                 self._to(GameState.ATTACHMENT_SELECT)
+            elif key == pygame.K_4:
+                self._to(GameState.SKIN_SELECT)
             elif key == pygame.K_5:
                 self._to(GameState.MILESTONES)
             elif key == pygame.K_6:
@@ -1334,8 +1334,8 @@ class GameEngine:
         # Menu options, LEFT-ALIGNED at sw/4 for laptop-screen UX.
         left_x = sw // 4
         y = 320
-        for text in ("[1] Select Level", "[2] Currency", "[3] Skins",
-                     "[4] Attachments", "[5] Milestones", "[6] Guide",
+        for text in ("[1] Select Level", "[2] Currency", "[3] Attachments",
+                     "[4] Skins", "[5] Milestones", "[6] Guide",
                      "[L] Log out", "[Q] Quit"):
             surf = self.font_med.render(text, True, C.WHITE)
             self.screen.blit(surf, (left_x, y))
