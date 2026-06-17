@@ -99,13 +99,13 @@ class HyperinflationNote(Enemy):
         if self.zigzag_timer > 0.7:
             self.zigzag_direction *= -1
             self.zigzag_timer = 0.0
-        # Zigzag (dominant) + player-lean (1/3 the speed). Net velocity
-        # is still zigzag-dominated so the note feels chaotic, but the
-        # average path bends toward the player so camping no longer
-        # works as a strategy.
+        # Zigzag (dominant) + player-lean (now ~3/4 the speed). The
+        # v0.13.70 lean at 30 px/sec wasn't enough — playtest hyper-
+        # inflation pass rates were still 55-64% at L15-L16. Doubled in
+        # v0.13.72 so players have to actually engage hyperinflation.
         delta = player_x - self.x
         lean = 1.0 if delta > 0 else (-1.0 if delta < 0 else 0.0)
-        self.x += (80 * self.zigzag_direction + 30 * lean) * dt * self.speed_modifier
+        self.x += (80 * self.zigzag_direction + 60 * lean) * dt * self.speed_modifier
         self.y += 200 * dt * self.speed_modifier
 
 

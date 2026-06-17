@@ -254,18 +254,23 @@ LASER_BLOCK_TUNING = {
         "pierce": 3, "speed_mult": 1.15,
     },
     16: {  # middle — bridge to final
-        # v0.13.70: softened after Gus's 32-deaths-no-completion run on
-        # Bitcoin+Halo. The level was unwinnable below Laser tier.
-        # hp 2.2 -> 1.9, count 1.20 -> 1.05, banker 1.25 -> 1.20,
-        # spawn floor 0.22 -> 0.26, invuln 0.8 -> 0.9.
-        "hp_mult": 1.9, "count_mult": 1.05, "banker_mult": 1.20,
-        "spawn_floor": 0.26, "lives": 2, "invuln": 0.9,
+        # v0.13.72: softened further after Gus's data showed 91 deaths on
+        # L16 even after v0.13.70's first pass — Bitcoin+Halo still couldn't
+        # clear, only Laser+Pirate eventually broke through. hp 1.9 -> 1.6,
+        # count 1.05 -> 0.95, invuln 0.9 -> 1.0.
+        "hp_mult": 1.6, "count_mult": 0.95, "banker_mult": 1.20,
+        "spawn_floor": 0.26, "lives": 2, "invuln": 1.0,
         "pierce": 2, "speed_mult": 1.20,
     },
     17: {  # final standard level — the real fight
-        "hp_mult": 3.0, "count_mult": 1.40, "banker_mult": 1.40,
-        "spawn_floor": 0.16, "lives": 1, "invuln": 0.6,
-        "pierce": 1, "speed_mult": 1.40,
+        # v0.13.72: softened from the original L17 calibration. Gus reached
+        # L17 on Laser+Pirate and still died 10 times averaging only 17
+        # kills/attempt — the 1-life + 0.6s invuln + 3.0x HP stack was a
+        # brick wall. hp 3.0 -> 2.3, count 1.40 -> 1.20, lives 1 -> 2,
+        # invuln 0.6 -> 0.8, speed 1.40 -> 1.30.
+        "hp_mult": 2.3, "count_mult": 1.20, "banker_mult": 1.40,
+        "spawn_floor": 0.16, "lives": 2, "invuln": 0.8,
+        "pierce": 1, "speed_mult": 1.30,
     },
 }
 
@@ -881,15 +886,18 @@ ENEMY_POOL_BY_KEY = {
                        EnemyType.HYPERINFLATION_NOTE,
                        EnemyType.HYPERINFLATION_NOTE,
                        EnemyType.DOLLAR_BILL),
-    # CBDC Era / Singularity: drones primary, with MORE red notes than
-    # before (v0.13.12) — L17 was only 20% red, now 33%. Drone, stable,
-    # red ratio: ~50% / 17% / 33%.
+    # CBDC Era / Singularity: drones primary. v0.13.72 inverted the
+    # hyper/stable share (was hyper×2, stable×1) — after doubling the
+    # hyperinflation player-lean from 30 to 60 px/sec, two-thirds-red
+    # screens at L16/L17 became unwinnable below Laser+Pirate. New ratio
+    # ~50% drone / 33% stable / 17% red puts the diagonal pressure back
+    # on stables, which don't zig-lean toward the player.
     "eye": (EnemyType.CBDC_DRONE, EnemyType.CBDC_DRONE,
             EnemyType.CBDC_DRONE, EnemyType.STABLECOIN,
-            EnemyType.HYPERINFLATION_NOTE, EnemyType.HYPERINFLATION_NOTE),
+            EnemyType.STABLECOIN, EnemyType.HYPERINFLATION_NOTE),
     "singularity": (EnemyType.CBDC_DRONE, EnemyType.CBDC_DRONE,
                     EnemyType.CBDC_DRONE, EnemyType.STABLECOIN,
-                    EnemyType.HYPERINFLATION_NOTE,
+                    EnemyType.STABLECOIN,
                     EnemyType.HYPERINFLATION_NOTE),
     # Kardashev I (bonus L18): red-and-blue heavy + a higher alien share so
     # the charged-scatter telegraph happens often enough to actually punish
