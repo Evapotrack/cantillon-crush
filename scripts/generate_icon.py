@@ -61,24 +61,36 @@ def _radial_glow(target: pygame.Surface, center, radius: int, color,
 
 
 def _build_disc(size: int) -> pygame.Surface:
-    """Return a fully opaque circular disc with a blue-purple vgrad."""
+    """Return a fully opaque circular disc with a blue-purple vertical gradient.
+
+    Drawn without numpy: build a horizontal line for each y, but clip the
+    line to the disc's chord-width at that y via Pythagoras. Pure pygame —
+    no surfarray, no dependency on numpy.
+    """
+    import math as _m
+
     cx = size // 2
+    cy = size // 2
     R = int(size * 0.475)
 
-    # Square gradient on a temp surface...
-    grad = pygame.Surface((size, size), pygame.SRCALPHA)
-    _vgrad(grad, DARK_BG_TOP, DARK_BG_BOT)
-
-    # ...then keep only the disc-shaped portion by using a circular alpha
-    # mask via per-pixel alpha (no BLEND_RGBA_MULT, which mangles things).
     disc = pygame.Surface((size, size), pygame.SRCALPHA)
-    pygame.draw.circle(disc, (255, 255, 255, 255), (cx, cx), R)
-    # Multiply the gradient pixels by the disc's alpha pattern.
-    grad_arr = pygame.surfarray.pixels_alpha(grad)
-    disc_arr = pygame.surfarray.pixels_alpha(disc)
-    grad_arr[:] = disc_arr
-    del grad_arr, disc_arr
-    return grad
+
+    for y in range(size):
+        dy = y - cy
+        if abs(dy) > R:
+            continue
+        # Horizontal chord at this y intersects the disc between [cx-dx, cx+dx].
+        dx = int(_m.sqrt(R * R - dy * dy))
+        # Color = vertical gradient between top and bottom.
+        t = y / max(1, size - 1)
+        col = (
+            int(DARK_BG_TOP[0] * (1 - t) + DARK_BG_BOT[0] * t),
+            int(DARK_BG_TOP[1] * (1 - t) + DARK_BG_BOT[1] * t),
+            int(DARK_BG_TOP[2] * (1 - t) + DARK_BG_BOT[2] * t),
+            255,
+        )
+        pygame.draw.line(disc, col, (cx - dx, y), (cx + dx, y))
+    return disc
 
 
 def draw_icon(size: int) -> pygame.Surface:
@@ -128,18 +140,18 @@ def draw_icon(size: int) -> pygame.Surface:
     pygame.draw.ellipse(disc, (0, 0, 0),
                         (cx - f(0.15), f(0.34), f(0.30), f(0.32)))
 
-    # Tight red bloom inside the face cavity only (so glow doesn't bleed
-    # out through the solid hood silhouette).
+    # Tight red bloom inside the face cavity only — masked to the cavity
+    # via BLEND_RGBA_MIN (no numpy needed, no holes punched).
     bloom = pygame.Surface((f(0.36), f(0.36)), pygame.SRCALPHA)
     _radial_glow(bloom, (f(0.18), f(0.18)), f(0.14), LASER_RED,
                  layers=12, max_alpha=110)
     bloom_mask = pygame.Surface((f(0.36), f(0.36)), pygame.SRCALPHA)
     pygame.draw.ellipse(bloom_mask, (255, 255, 255, 255),
                         (f(0.02), f(0.03), f(0.32), f(0.28)))
-    ba = pygame.surfarray.pixels_alpha(bloom)
-    ma = pygame.surfarray.pixels_alpha(bloom_mask)
-    ba[:] = (ba.astype("int32") * ma // 255).astype("uint8")
-    del ba, ma
+    # BLEND_RGBA_MIN takes per-channel min of source vs dest. With dest = the
+    # bloom and source = the elliptical mask (255 inside / 0 outside), the
+    # bloom's alpha is preserved inside the ellipse and zeroed outside.
+    bloom.blit(bloom_mask, (0, 0), special_flags=pygame.BLEND_RGBA_MIN)
     disc.blit(bloom, (cx - f(0.18), f(0.32)))
 
     # ─── Laser eyes + outward beams ─────────────────────────────────
