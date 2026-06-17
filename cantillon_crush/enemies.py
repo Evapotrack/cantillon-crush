@@ -22,6 +22,7 @@ class Enemy:
     hp: int = 0
     orange_glow: bool = False
     quantum_bomb: bool = False
+    coldcard: bool = False
     speed_modifier: float = 1.0
     points_when_killed: int = 0
     spawn_time: float = 0.0
@@ -49,14 +50,14 @@ class Enemy:
         self.y += 60 * dt * self.speed_modifier
 
     def get_rect(self) -> pygame.Rect:
-        sprite = sprites.enemy_sprite(self.enemy_type, self.denomination, self.orange_glow, self.quantum_bomb)
+        sprite = sprites.enemy_sprite(self.enemy_type, self.denomination, self.orange_glow, self.quantum_bomb, self.coldcard)
         return sprite.get_rect(center=(int(self.x), int(self.y)))
 
     def is_offscreen(self, screen_height: int) -> bool:
         return self.y > screen_height + 20
 
     def draw(self, screen: pygame.Surface) -> None:
-        sprite = sprites.enemy_sprite(self.enemy_type, self.denomination, self.orange_glow, self.quantum_bomb)
+        sprite = sprites.enemy_sprite(self.enemy_type, self.denomination, self.orange_glow, self.quantum_bomb, self.coldcard)
         rect = sprite.get_rect(center=(int(self.x), int(self.y)))
         screen.blit(sprite, rect)
 
@@ -128,7 +129,8 @@ class CBDCDrone(Enemy):
         # Shrink the hitbox to ~70% of the sprite so collisions match
         # the visible diamond shape (v0.13.69).
         sprite = sprites.enemy_sprite(self.enemy_type, self.denomination,
-                                       self.orange_glow, self.quantum_bomb)
+                                       self.orange_glow, self.quantum_bomb,
+                                       self.coldcard)
         full = sprite.get_rect(center=(int(self.x), int(self.y)))
         shrink_w = int(full.width * 0.30)
         shrink_h = int(full.height * 0.30)
@@ -206,7 +208,8 @@ class KardashevAlien(Enemy):
 
     def draw(self, screen: pygame.Surface) -> None:
         sprite = sprites.enemy_sprite(self.enemy_type, self.denomination,
-                                       self.orange_glow, self.quantum_bomb)
+                                       self.orange_glow, self.quantum_bomb,
+                                       self.coldcard)
         rect = sprite.get_rect(center=(int(self.x), int(self.y)))
         # While charging, paint an expanding green halo BEHIND the alien.
         pulse = self.take_charge_pulse()
@@ -343,27 +346,32 @@ class UFO:
 
 
 def spawn_enemy(enemy_type: C.EnemyType, x: float, y: float, *, orange_glow: bool = False,
-                quantum_bomb: bool = False, denomination: str = "$") -> Enemy:
+                quantum_bomb: bool = False, coldcard: bool = False,
+                denomination: str = "$") -> Enemy:
     """Factory: create an enemy of the given type with appropriate subclass."""
     if enemy_type == C.EnemyType.DOLLAR_BILL:
-        e = DollarBill(x=x, y=y, orange_glow=orange_glow, quantum_bomb=quantum_bomb, denomination=denomination)
+        e = DollarBill(x=x, y=y, orange_glow=orange_glow, quantum_bomb=quantum_bomb,
+                       coldcard=coldcard, denomination=denomination)
         if random.random() < 0.4:
             e.sine_amplitude = 30 + random.random() * 30
             e.sine_frequency = 1.0 + random.random() * 1.5
         return e
     elif enemy_type == C.EnemyType.HYPERINFLATION_NOTE:
-        return HyperinflationNote(x=x, y=y, orange_glow=orange_glow, quantum_bomb=quantum_bomb, denomination=denomination)
+        return HyperinflationNote(x=x, y=y, orange_glow=orange_glow, quantum_bomb=quantum_bomb,
+                                  coldcard=coldcard, denomination=denomination)
     elif enemy_type == C.EnemyType.STABLECOIN:
-        return Stablecoin(x=x, y=y, orange_glow=orange_glow, quantum_bomb=quantum_bomb, denomination=denomination)
+        return Stablecoin(x=x, y=y, orange_glow=orange_glow, quantum_bomb=quantum_bomb,
+                          coldcard=coldcard, denomination=denomination)
     elif enemy_type == C.EnemyType.CBDC_DRONE:
-        return CBDCDrone(x=x, y=y, orange_glow=orange_glow, quantum_bomb=quantum_bomb, denomination=denomination)
+        return CBDCDrone(x=x, y=y, orange_glow=orange_glow, quantum_bomb=quantum_bomb,
+                         coldcard=coldcard, denomination=denomination)
     elif enemy_type == C.EnemyType.KARDASHEV_ALIEN:
         return KardashevAlien(x=x, y=y, orange_glow=orange_glow,
-                              quantum_bomb=quantum_bomb,
+                              quantum_bomb=quantum_bomb, coldcard=coldcard,
                               denomination=denomination)
     elif enemy_type == C.EnemyType.KARDASHEV_SCATTER:
         return KardashevScatter(x=x, y=y, orange_glow=orange_glow,
-                                quantum_bomb=quantum_bomb,
+                                quantum_bomb=quantum_bomb, coldcard=coldcard,
                                 denomination=denomination)
     else:
         raise ValueError(f"Unknown enemy type: {enemy_type}")

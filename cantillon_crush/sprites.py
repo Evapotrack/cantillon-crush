@@ -289,15 +289,44 @@ def projectile_sprite(tier: C.Tier, powerup: bool = False) -> pygame.Surface:
 
 
 def enemy_sprite(enemy_type: C.EnemyType, denomination: str = "$",
-                 orange_glow: bool = False, quantum_bomb: bool = False) -> pygame.Surface:
-    """Return enemy sprite. Orange-glow = power-up; quantum_bomb = screen-clear special."""
-    key = f"enemy_{enemy_type.value}_{denomination}_{orange_glow}_{quantum_bomb}"
+                 orange_glow: bool = False, quantum_bomb: bool = False,
+                 coldcard: bool = False) -> pygame.Surface:
+    """Return enemy sprite. Orange-glow = power-up; quantum_bomb = screen-clear
+    special; coldcard = +1-life hardware-wallet pickup."""
+    key = f"enemy_{enemy_type.value}_{denomination}_{orange_glow}_{quantum_bomb}_{coldcard}"
     if key in _SPRITE_CACHE:
         return _SPRITE_CACHE[key]
 
     # Draw at original 36x36 base, then smoothscale to ENEMY_W/H at end.
     _BW, _BH = 36, 36
     surf = _new_surface(_BW, _BH)
+
+    # Coldcard mk5 hardware-wallet pickup overrides the normal look: a small
+    # calculator-shaped device (dark plastic body, amber LCD screen, button
+    # grid, Bitcoin-orange power LED). Shooting or touching it grants +1 life.
+    if coldcard:
+        # Body
+        body = (28, 30, 36)
+        edge = (90, 95, 105)
+        pygame.draw.rect(surf, body, (4, 2, _BW - 8, _BH - 4), border_radius=3)
+        pygame.draw.rect(surf, edge, (4, 2, _BW - 8, _BH - 4), 1, border_radius=3)
+        # LCD screen (amber, like the real Coldcard mk5's OLED tone)
+        pygame.draw.rect(surf, (50, 35, 8), (7, 5, _BW - 14, 9))
+        pygame.draw.rect(surf, (240, 180, 60), (8, 6, _BW - 16, 7))
+        # Tiny "+1" hint on the LCD
+        _draw_letter(surf, "+1", (60, 35, 0), (_BW // 2, 9), size=7)
+        # Button grid (4x3 of small rectangles)
+        btn = (190, 195, 200)
+        for row in range(3):
+            for col in range(4):
+                bx = 6 + col * 6
+                by = 16 + row * 5
+                pygame.draw.rect(surf, btn, (bx, by, 4, 3))
+        # Bitcoin-orange power LED in the top-right corner
+        pygame.draw.circle(surf, C.BITCOIN_ORANGE, (_BW - 8, 4), 2)
+        surf = pygame.transform.smoothscale(surf, (ENEMY_W, ENEMY_H))
+        _SPRITE_CACHE[key] = surf
+        return surf
 
     # Quantum Bomb overrides the normal look: a glowing purple atom dollar
     if quantum_bomb:

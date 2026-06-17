@@ -569,6 +569,12 @@ QUANTUM_MIN_LEVEL = 3            # appears from level 3
 QUANTUM_PROBABILITY = 0.003
 QUANTUM_PAUSE_SECONDS = 3.0      # banker stops firing this long
 
+# Coldcard hardware-wallet pickup — a Coldcard mk5 (calculator-shaped)
+# target that grants the player +1 life when shot or touched. Same rarity
+# as the quantum bomb so it's a real treat. v0.13.74.
+COLDCARD_MIN_LEVEL = 2
+COLDCARD_PROBABILITY = 0.003
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Player
 # ─────────────────────────────────────────────────────────────────────────────

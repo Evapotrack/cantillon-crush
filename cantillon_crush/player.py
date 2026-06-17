@@ -248,6 +248,10 @@ class Player:
                               attachment=self.attachment)
         return [proj]
 
+    def gain_life(self) -> None:
+        """Grant +1 life (Coldcard hardware-wallet pickup, v0.13.74)."""
+        self.lives += 1
+
     def take_hit(self) -> bool:
         if self.is_invulnerable:
             return True

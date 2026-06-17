@@ -983,8 +983,9 @@ class GameEngine:
                     audio.play_gameplay_music(self.current_level.level_number)
             self._update_level(dt)
 
-    def _roll_specials(self, level: int) -> tuple[bool, bool]:
-        """Return (orange_glow, quantum_bomb). Quantum is rarest; mutually exclusive.
+    def _roll_specials(self, level: int) -> tuple[bool, bool, bool]:
+        """Return (orange_glow, quantum_bomb, coldcard). Mutually exclusive;
+        rarer specials roll first so they aren't blocked by the common one.
 
         Multipliers from the current Level (e.g. the secret Jekyll level) make
         special dollars appear far more often than usual.
@@ -992,11 +993,13 @@ class GameEngine:
         lvl = self.current_level
         qmult = lvl.quantum_prob_mult if lvl is not None else 1.0
         pmult = lvl.powerup_prob_mult if lvl is not None else 1.0
+        if level >= C.COLDCARD_MIN_LEVEL and random.random() < C.COLDCARD_PROBABILITY:
+            return (False, False, True)
         if level >= C.QUANTUM_MIN_LEVEL and random.random() < C.QUANTUM_PROBABILITY * qmult:
-            return (False, True)
+            return (False, True, False)
         if level >= C.POWERUP_MIN_LEVEL and random.random() < C.POWERUP_GLOW_PROBABILITY:
-            return (True, False)
-        return (False, False)
+            return (True, False, False)
+        return (False, False, False)
 
     def _denomination_for(self, level: int, etype: C.EnemyType) -> str:
         if etype != C.EnemyType.HYPERINFLATION_NOTE:
@@ -1018,9 +1021,9 @@ class GameEngine:
         for b in list(lvl.all_bankers()):
             if b.try_fire() and lvl.enemies_remaining_to_spawn > 0:
                 etype = random.choice(pool)
-                glow, quantum = self._roll_specials(lvl.level_number)
+                glow, quantum, coldcard = self._roll_specials(lvl.level_number)
                 e = spawn_enemy(etype, x=b.x, y=b.y + 30,
-                                orange_glow=glow, quantum_bomb=quantum,
+                                orange_glow=glow, quantum_bomb=quantum, coldcard=coldcard,
                                 denomination=self._denomination_for(lvl.level_number, etype))
                 self._apply_secret_hp_scaling(lvl, e)
                 lvl.enemies.append(e)
@@ -1032,9 +1035,9 @@ class GameEngine:
         if lvl.spawn_timer >= lvl.spawn_interval and lvl.enemies_remaining_to_spawn > 0:
             lvl.spawn_timer = 0
             etype = random.choice(pool)
-            glow, quantum = self._roll_specials(lvl.level_number)
+            glow, quantum, coldcard = self._roll_specials(lvl.level_number)
             e = spawn_enemy(etype, x=random.uniform(40, C.BASE_WIDTH - 40), y=10,
-                          orange_glow=glow, quantum_bomb=quantum,
+                          orange_glow=glow, quantum_bomb=quantum, coldcard=coldcard,
                           denomination=self._denomination_for(lvl.level_number, etype))
             self._apply_secret_hp_scaling(lvl, e)
             lvl.enemies.append(e)
@@ -1361,6 +1364,11 @@ class GameEngine:
                         self.profile.record_enemy_impact(
                             lvl.level_number, enemy.enemy_type.value)
                     if killed:
+                        if enemy.coldcard:
+                            self._collect_coldcard(lvl, enemy)
+                            if spark in lvl.sparks:
+                                lvl.sparks.remove(spark)
+                            break
                         if enemy.quantum_bomb:
                             self._detonate_quantum(lvl)
                         elif enemy.orange_glow:
@@ -1419,6 +1427,11 @@ class GameEngine:
                         audio.play_sfx("alien_laser")
                     else:
                         audio.play_sfx("impact")
+                    if killed and enemy.coldcard:
+                        self._collect_coldcard(lvl, enemy)
+                        if proj in lvl.player_projectiles:
+                            lvl.player_projectiles.remove(proj)
+                        break
                     if killed and enemy.quantum_bomb:
                         self._detonate_quantum(lvl)
                         if proj in lvl.player_projectiles:
@@ -1474,11 +1487,26 @@ class GameEngine:
         player_rect = self.player.get_rect()
         for enemy in lvl.enemies[:]:
             if enemy.get_rect().colliderect(player_rect):
+                if enemy.coldcard:
+                    self._collect_coldcard(lvl, enemy)
+                    continue
                 alive = self.player.take_hit()
                 if enemy in lvl.enemies:
                     lvl.enemies.remove(enemy)
                 if not alive:
                     return
+
+    def _collect_coldcard(self, lvl, enemy) -> None:
+        """Coldcard mk5 hardware-wallet pickup: +1 life, no energy reward,
+        no damage. Triggered by shooting OR touching the target."""
+        self.player.gain_life()
+        self.show_message("COLDCARD +1 LIFE!", 1.8)
+        if self.profile is not None:
+            self.profile.record_enemy_impact(
+                lvl.level_number, enemy.enemy_type.value)
+            self.profile.record_event_kill("coldcard_pickup")
+        if enemy in lvl.enemies:
+            lvl.enemies.remove(enemy)
 
     def _complete_level(self) -> None:
         assert self.current_level is not None and self.profile is not None
@@ -2256,8 +2284,9 @@ class GameEngine:
         self._center(self.font_big.render("Field Guide", True, C.BITCOIN_ORANGE), 44)
 
         # (sprite-getter, name, description, color)
-        def enemy_icon(et, glow=False, quantum=False):
-            return pygame.transform.scale(sprites.enemy_sprite(et, "$", glow, quantum), (40, 40))
+        def enemy_icon(et, glow=False, quantum=False, coldcard=False):
+            return pygame.transform.scale(
+                sprites.enemy_sprite(et, "$", glow, quantum, coldcard), (40, 40))
 
         rows = [
             (enemy_icon(C.EnemyType.DOLLAR_BILL), "Evil Fiat",
@@ -2272,6 +2301,8 @@ class GameEngine:
              "Glowing dollar. Shoot it for a 7s orange insta-kill laser.", C.BITCOIN_ORANGE),
             (enemy_icon(C.EnemyType.DOLLAR_BILL, quantum=True), "Quantum Bomb (very rare)",
              "Purple atom dollar. Clears the screen + freezes the banker 3s.", (200, 150, 255)),
+            (enemy_icon(C.EnemyType.DOLLAR_BILL, coldcard=True), "Coldcard mk5 (very rare)",
+             "Hardware-wallet pickup. Shoot or touch for +1 life.", (240, 180, 60)),
         ]
         y = 110
         for icon, name, desc, color in rows:
