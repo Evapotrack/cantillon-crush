@@ -374,6 +374,10 @@ class GameEngine:
             # v0.13.61: bumped 75+12L -> 80+13L after L8 still too easy
             # on Silver + Cannabis. L8: 171 -> 184 (+8%), L17: 279 -> 301.
             enemies_to_spawn = int(80 + level_number * 13)
+            # v0.13.70: per-level multiplier softens specific problem
+            # levels identified in the data (L4 wall, L11 CBDC intro).
+            override = C.LEVEL_COUNT_OVERRIDES.get(level_number, 1.0)
+            enemies_to_spawn = int(enemies_to_spawn * override)
             enemies_to_spawn = int(enemies_to_spawn
                                     * C.laser_block_setting(level_number, "count_mult", 1.0))
             # Kardashev bonus level (L18): roughly double the spawn density
@@ -1493,11 +1497,13 @@ class GameEngine:
         self._to(GameState.LEVEL_COMPLETE)
 
     def _game_over(self) -> None:
-        # Actually forfeit the run's earnings — the GAME OVER screen
-        # has always advertised "(forfeit)" but bank_run(0) was banking
-        # accumulated run_energy anyway, so death was a free run
-        # economically (v0.13.67 fix).
-        self.player.run_energy = 0
+        # Partial forfeit (v0.13.70): keep DEATH_FORFEIT_FRACTION of the
+        # run's accumulated energy and bank that. Previously was 100%
+        # forfeit which made the tier ladder unreachable at observed
+        # death rates (Gus playthrough: 84% death rate → couldn't ever
+        # afford Laser at 70K cost).
+        kept = int(self.player.run_energy * C.DEATH_FORFEIT_FRACTION)
+        self.player.run_energy = kept
         self.player.bank_run(0)
         # Metrics: record the death WITH the loadout the player died with
         # so balance analysis can see when an upgrade was forced by
@@ -2663,14 +2669,21 @@ class GameEngine:
             if theme:
                 self._center(self.font_small.render(
                     theme, True, C.WHITE), sh // 2 - 48)
-            # Partial earnings (the run banks 0 on death, but showing what
-            # would have been earned acknowledges effort).
+            # Partial-forfeit (v0.13.70): the player keeps a fraction of
+            # what they earned this run. Show the split honestly so the
+            # GAME OVER text matches what the wallet actually shows.
+            kept_pct = int(C.DEATH_FORFEIT_FRACTION * 100)
+            kept = int(lvl.energy_earned * C.DEATH_FORFEIT_FRACTION)
+            forfeit = lvl.energy_earned - kept
             self._center(self.font_small.render(
-                f"Earned this run: {lvl.energy_earned} Energy (forfeit)",
-                True, (180, 180, 180)), sh // 2 - 10)
+                f"Earned this run: {lvl.energy_earned} Energy",
+                True, (180, 180, 180)), sh // 2 - 22)
+            self._center(self.font_small.render(
+                f"Kept {kept_pct}%: {kept}    Forfeited: {forfeit}",
+                True, (200, 160, 100)), sh // 2 + 4)
             self._center(self.font_small.render(
                 f"Wallet: {self.player.energy_current} Energy",
-                True, (200, 200, 120)), sh // 2 + 20)
+                True, (200, 200, 120)), sh // 2 + 30)
 
         # Action prompts — Retry highlighted as primary action.
         self._center(self.font_med.render(

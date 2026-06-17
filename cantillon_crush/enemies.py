@@ -84,7 +84,11 @@ class DollarBill(Enemy):
 
 @dataclass
 class HyperinflationNote(Enemy):
-    """Red hyperinflation note — faster fall, zigzag."""
+    """Red hyperinflation note — fast fall, zigzag with a gentle pull
+    toward the player. Data showed hyperinflation passing the player at
+    50-85% across the game (camp detector) because the zigzag avoided
+    the column the player was standing in. The player-lean keeps the
+    zigzag character but biases the path toward the threat (v0.13.70)."""
 
     enemy_type: C.EnemyType = C.EnemyType.HYPERINFLATION_NOTE
     zigzag_direction: int = 1
@@ -95,7 +99,13 @@ class HyperinflationNote(Enemy):
         if self.zigzag_timer > 0.7:
             self.zigzag_direction *= -1
             self.zigzag_timer = 0.0
-        self.x += 80 * dt * self.zigzag_direction * self.speed_modifier
+        # Zigzag (dominant) + player-lean (1/3 the speed). Net velocity
+        # is still zigzag-dominated so the note feels chaotic, but the
+        # average path bends toward the player so camping no longer
+        # works as a strategy.
+        delta = player_x - self.x
+        lean = 1.0 if delta > 0 else (-1.0 if delta < 0 else 0.0)
+        self.x += (80 * self.zigzag_direction + 30 * lean) * dt * self.speed_modifier
         self.y += 200 * dt * self.speed_modifier
 
 
@@ -127,11 +137,18 @@ class CBDCDrone(Enemy):
 
 @dataclass
 class Stablecoin(Enemy):
-    """Teal pegged token — steady downward drift (the Bitcoin-era foe)."""
+    """Teal pegged token — steady downward drift with a slow lean toward
+    the player (v0.13.70). Was 30-60% pass-through in playtests because
+    straight-down spawns rarely lined up with the camped player position.
+    The lean is slower than hyperinflation's (still mostly vertical) so
+    the enemy reads as 'drifting stablecoin' not 'aggressive homing'."""
 
     enemy_type: C.EnemyType = C.EnemyType.STABLECOIN
 
     def update(self, dt: float, player_x: float = 0.0) -> None:
+        delta = player_x - self.x
+        lean = 1.0 if delta > 0 else (-1.0 if delta < 0 else 0.0)
+        self.x += 25 * lean * dt * self.speed_modifier
         self.y += 130 * dt * self.speed_modifier
 
 

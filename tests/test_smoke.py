@@ -17,7 +17,7 @@ from cantillon_crush.player import Player
 
 
 def test_version() -> None:
-    assert __version__ == "0.13.69"
+    assert __version__ == "0.13.70"
 
 
 def test_tier_config_completeness() -> None:
@@ -32,7 +32,9 @@ def test_tier_energy_costs_grindy() -> None:
     assert C.TIER_ENERGY_COST[C.Tier.SILVER] == 600
     assert C.TIER_ENERGY_COST[C.Tier.GOLD] == 3_000
     assert C.TIER_ENERGY_COST[C.Tier.BITCOIN] == 15_000
-    assert C.TIER_ENERGY_COST[C.Tier.SATOSHI_LASER] == 70_000
+    # v0.13.70: Laser tier cut 70K -> 45K so it's actually reachable
+    # before L15-L17 at realistic death rates.
+    assert C.TIER_ENERGY_COST[C.Tier.SATOSHI_LASER] == 45_000
 
 
 def test_level_blocks_cover_all_levels() -> None:

@@ -97,11 +97,15 @@ CURRENCY_NAME = {
 }
 
 # Bonus coins for completing a level. Boosted 5 -> 25 in v0.13.67 to match
-# the actual forfeit-on-death behavior (the GAME OVER screen said
-# "forfeit" but bank_run(0) was banking the run's earnings anyway). Now
-# that death really does forfeit, successful completions need to pay
-# meaningfully more so the average income across runs stays comparable.
+# the actual forfeit-on-death behavior.
 LEVEL_COMPLETE_BONUS_COINS = 25
+
+# Fraction of run earnings kept on death (the rest is forfeited).
+# v0.13.70: 100% forfeit was unsustainable at the observed 84% death
+# rate — Gus's playthrough couldn't accumulate enough Energy to afford
+# Laser tier by L15. 50% partial-forfeit keeps the punishment meaningful
+# (you still lose half) without making the tier ladder impossible.
+DEATH_FORFEIT_FRACTION = 0.5  # 0.0 = lose everything, 1.0 = keep everything
 
 # Tier ordering helpers.
 TIER_ORDER = list(Tier)
@@ -152,7 +156,12 @@ TIER_ENERGY_COST = {
     Tier.SILVER: 600,
     Tier.GOLD: 3_000,
     Tier.BITCOIN: 15_000,
-    Tier.SATOSHI_LASER: 70_000,
+    # v0.13.70: 70_000 -> 45_000. Gus's playthrough showed Laser tier was
+    # unreachable for normal players (84% death rate forfeit consumed
+    # too much Energy to ever afford 70K). 45K is achievable by L14-L15
+    # on a typical progression and means players hit L16-L17 with the
+    # tier the Laser block was tuned for, not stranded on Bitcoin.
+    Tier.SATOSHI_LASER: 45_000,
 }
 
 # Which block of levels each tier USED to unlock (kept for reference only —
@@ -219,6 +228,18 @@ STANDARD_HP_GROWTH_PER_LEVEL = 0.13
 LASER_BLOCK_LEVELS = range(15, 18)  # L15, L16, L17
 LASER_BLOCK_SPARK_DAMAGE_MULT = 0.5  # attachments deal half damage across the block
 
+# v0.13.70: per-level enemy-count multipliers for problem-spike levels
+# identified in the playthrough data. Applied on top of the standard
+# 80+13L formula.
+#   L4  (Silver tier intro): 13 deaths in Gus's run, hyperinflation note
+#                            volume up sharply over L3. -25%.
+#   L11 (CBDC drone intro):  10 deaths, homing pressure too punishing
+#                            for the first level it appears. -15%.
+LEVEL_COUNT_OVERRIDES = {
+    4:  0.75,
+    11: 0.85,
+}
+
 # v0.13.56 structural review: Laser block previously applied uniform
 # endgame bonuses (3x HP, 1.4x count, 1.4x banker, 1.4x speed, 1 life,
 # 0.6s invuln, pierce 1, 0.14s spawn floor) at L15 entry — calibrated
@@ -233,9 +254,13 @@ LASER_BLOCK_TUNING = {
         "pierce": 3, "speed_mult": 1.15,
     },
     16: {  # middle — bridge to final
-        "hp_mult": 2.2, "count_mult": 1.20, "banker_mult": 1.25,
-        "spawn_floor": 0.22, "lives": 2, "invuln": 0.8,
-        "pierce": 2, "speed_mult": 1.25,
+        # v0.13.70: softened after Gus's 32-deaths-no-completion run on
+        # Bitcoin+Halo. The level was unwinnable below Laser tier.
+        # hp 2.2 -> 1.9, count 1.20 -> 1.05, banker 1.25 -> 1.20,
+        # spawn floor 0.22 -> 0.26, invuln 0.8 -> 0.9.
+        "hp_mult": 1.9, "count_mult": 1.05, "banker_mult": 1.20,
+        "spawn_floor": 0.26, "lives": 2, "invuln": 0.9,
+        "pierce": 2, "speed_mult": 1.20,
     },
     17: {  # final standard level — the real fight
         "hp_mult": 3.0, "count_mult": 1.40, "banker_mult": 1.40,
@@ -532,10 +557,11 @@ UFO_ALIEN_HP = 2
 # Quantum Bomb — a second, even rarer special dollar. Shooting it clears every
 # enemy on screen and pauses the banker's firing for a few seconds.
 QUANTUM_MIN_LEVEL = 3            # appears from level 3
-# v0.13.28: 0.008 -> 0.004 after L15 sighting of 3 quantum bombs in one run
-# (~190 spawns x 0.008 = ~1.5 expected → 3 was within variance but felt
-# spammy). Halved so the standard expected count is well under 1/run.
-QUANTUM_PROBABILITY = 0.004
+# v0.13.70: 0.004 -> 0.002 after playthrough data showed quantum bombs
+# accounting for 6.8% of all kills (283/4154 in Gus's L1-L16 run, 6%
+# in dj's L1-L13 run). At that share they're providing a free-kill
+# crutch rather than a rare power-up. Half rate brings it to ~3%.
+QUANTUM_PROBABILITY = 0.002
 QUANTUM_PAUSE_SECONDS = 3.0      # banker stops firing this long
 
 # ─────────────────────────────────────────────────────────────────────────────
