@@ -17,7 +17,7 @@ from cantillon_crush.player import Player
 
 
 def test_version() -> None:
-    assert __version__ == "0.13.66"
+    assert __version__ == "0.13.67"
 
 
 def test_tier_config_completeness() -> None:
@@ -47,8 +47,8 @@ def test_level_blocks_cover_all_levels() -> None:
 
 def test_energy_per_kill_scales_geometrically() -> None:
     """Higher levels pay more Energy per kill (geometric ×1.25 on a base of 5)."""
-    assert C.energy_per_kill(1) == 5    # base = 5 (rebalanced 2026-06-17)
-    assert C.energy_per_kill(5) >= 10
+    assert C.energy_per_kill(1) == 7    # base = 7 (forfeit-balance bump v0.13.67)
+    assert C.energy_per_kill(5) >= 14
     assert C.energy_per_kill(17) > C.energy_per_kill(10) > C.energy_per_kill(5)
 
 

@@ -1449,6 +1449,11 @@ class GameEngine:
         self._to(GameState.LEVEL_COMPLETE)
 
     def _game_over(self) -> None:
+        # Actually forfeit the run's earnings — the GAME OVER screen
+        # has always advertised "(forfeit)" but bank_run(0) was banking
+        # accumulated run_energy anyway, so death was a free run
+        # economically (v0.13.67 fix).
+        self.player.run_energy = 0
         self.player.bank_run(0)
         # Metrics: count the death against the failed level.
         if self.profile is not None and self.current_level is not None:

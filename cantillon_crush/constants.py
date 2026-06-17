@@ -96,8 +96,12 @@ CURRENCY_NAME = {
     Tier.SATOSHI_LASER: "laser eyes",
 }
 
-# Bonus coins for completing a level (small; main earning is per-kill).
-LEVEL_COMPLETE_BONUS_COINS = 5
+# Bonus coins for completing a level. Boosted 5 -> 25 in v0.13.67 to match
+# the actual forfeit-on-death behavior (the GAME OVER screen said
+# "forfeit" but bank_run(0) was banking the run's earnings anyway). Now
+# that death really does forfeit, successful completions need to pay
+# meaningfully more so the average income across runs stays comparable.
+LEVEL_COMPLETE_BONUS_COINS = 25
 
 # Tier ordering helpers.
 TIER_ORDER = list(Tier)
@@ -123,8 +127,12 @@ def next_tier(tier: "Tier") -> "Tier | None":
 # completion (beat L1 -> L2 appears), independent of tier ladder.
 
 # Energy per kill scales geometrically with level: round(BASE * GROWTH^(L-1)).
-# Higher-level enemies are worth meaningfully more so late-game runs grind faster.
-ENERGY_PER_KILL_BASE = 5
+# Higher-level enemies are worth meaningfully more so late-game runs grind
+# faster. Base bumped 5 -> 7 in v0.13.67 (+40%) to compensate for the
+# actual forfeit-on-death behavior — at a typical 20-25% death rate this
+# keeps the expected income per attempt-cycle close to where the tier
+# costs (45/600/3000/15000/70000) were calibrated.
+ENERGY_PER_KILL_BASE = 7
 ENERGY_PER_KILL_GROWTH = 1.25
 
 
