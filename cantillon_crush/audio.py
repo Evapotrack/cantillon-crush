@@ -51,6 +51,8 @@ _SFX_VOLUME_MULT = {
     "impact": 0.10,       # very quiet — texture, not feedback (was 0.15)
     "banker_ouch": 1.0,
     "alien_laser": 1.0,
+    "asteroid_whoosh": 0.95,
+    "ufo_hum": 0.85,
 }
 # Loaded but stopped — used so resuming the menu theme after gameplay doesn't
 # re-stream the file from disk every time.
@@ -320,7 +322,8 @@ def current_track() -> str | None:
 # ─────────────────────────────────────────────────────────────────────────────
 
 
-_SFX_KEYS = ("impact", "banker_ouch", "alien_laser")
+_SFX_KEYS = ("impact", "banker_ouch", "alien_laser",
+              "asteroid_whoosh", "ufo_hum")
 
 
 def _load_sfx() -> None:

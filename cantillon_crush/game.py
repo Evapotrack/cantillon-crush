@@ -1092,11 +1092,18 @@ class GameEngine:
                 lvl.ufo_cd = -cooldown
 
         for ev in lvl.world_events[:]:
+            prev_state = getattr(ev, "state", None)
             ev.update(dt)
-            # UFO mid-hover drop: spawn 5 scatter orbs fanning down.
+            # UFO mid-hover drop: spawn 5 alien creatures fanning out.
             if isinstance(ev, UFO) and ev.ready_to_drop:
                 ev.dropped = True
                 self._ufo_release_aliens(ev)
+            # Departure SFX bookend (when state transitions to leaving /
+            # active-end of asteroid trajectory). Plays once per event.
+            if isinstance(ev, UFO) and prev_state == "paused" and ev.state == "leaving":
+                audio.play_sfx("ufo_hum")
+            if isinstance(ev, Asteroid) and prev_state == "active" and ev.state == "done":
+                audio.play_sfx("asteroid_whoosh")
             if ev.is_done:
                 lvl.world_events.remove(ev)
 
@@ -1134,6 +1141,9 @@ class GameEngine:
         vy = (dy / dist) * C.ASTEROID_SPEED
         ast = Asteroid(x=x, y=y, vx=vx, vy=vy, radius=radius, edge_x=x)
         lvl.world_events.append(ast)
+        # Whoosh on arrival (and the same SFX plays on departure via the
+        # world-events update path so the streak has a sonic bookend).
+        audio.play_sfx("asteroid_whoosh")
         self.show_message("ASTEROID INCOMING!", 1.0, C.BITCOIN_ORANGE)
 
     def _spawn_ufo(self, lvl: Level) -> None:
@@ -1147,6 +1157,7 @@ class GameEngine:
             x = C.BASE_WIDTH + 100
             direction = -1
         lvl.world_events.append(UFO(x=x, y=y, direction=direction))
+        audio.play_sfx("ufo_hum")
         self.show_message("UFO!", 1.0, (160, 230, 255))
 
     def _ufo_release_aliens(self, ufo: UFO) -> None:

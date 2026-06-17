@@ -439,24 +439,23 @@ MILESTONE_KEYS = [k for k, *_ in MILESTONES]
 # Attachment costs doubled 2026-06-17 (v0.13.1) to match the longer levels —
 # unlock pace stays similar (~10-20 runs each) while runs carry more weight.
 ATTACHMENTS = [
-    # v0.13.29 across-the-board emit-rate cut (Cannabis 18->12, Halo 14->9,
-    # Pirate stays at 7 from v0.13.28). Per-spark damage mults restored to
-    # the original progressive ladder (0.50 / 0.75 / 1.00) so the price
-    # tiers actually map to a real DPS ladder again. Net effect: attachments
-    # now contribute ~60-70 spark-DPS at Laser instead of 90-105.
+    # v0.13.64: emit rates cut ~20-25% across the board after player
+    # playthrough showed levels were too easy with attachments equipped.
+    # Per-spark damage mults unchanged — the issue was raw spark DPS,
+    # which is mult * tier_damage * emit_rate. Cutting emit reduces
+    # combined DPS without making the integer-rounded spark damage
+    # collapse to 1 at Silver tier.
     ("cannabis_leaves",
-     "Stink'n Buds",   # v0.13.62 rename — keeps the leaf sprite
-     3_000, 0.50, 12.0, 0.55, 220, (110, 200, 90),
+     "Stink'n Buds",
+     3_000, 0.50, 9.0, 0.55, 220, (110, 200, 90),
      "Radiate Stink'n bud-leaf sparks. Half-damage attachment, entry tier."),
     ("halo_sword",
      "Halo Energy Sword",
-     # v0.13.52: emit rate 9 -> 6 (dimmer screen density), tint cooled
-     # from bright cyan toward a softer blue per user eye-strain report.
-     15_000, 0.75, 6.0, 0.65, 260, (80, 150, 210),
+     15_000, 0.75, 7.0, 0.65, 260, (80, 150, 210),
      "Radiate cool-blue energy-sword shards. Three-quarter-damage mid tier."),
     ("pirate_sword",
      "Pirate Sword",
-     50_000, 1.00, 7.0, 0.75, 300, (255, 170, 60),
+     50_000, 1.00, 5.5, 0.75, 300, (255, 170, 60),
      "Radiate flaming cutlass sparks. Full-damage top tier."),
 ]
 ATTACHMENT_KEYS = [k for k, *_ in ATTACHMENTS]

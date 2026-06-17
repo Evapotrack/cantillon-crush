@@ -119,6 +119,53 @@ def make_alien_laser() -> list[float]:
     return [s * 0.55 * e for s, e in zip(out, env)]
 
 
+def make_asteroid_whoosh() -> list[float]:
+    """Descending pitch sweep + noise band — sounds like a heavy rock
+    streaking through atmosphere. ~360ms total."""
+    n = int(0.36 * SAMPLE_RATE)
+    out = []
+    phase1 = phase2 = 0.0
+    import random as _r
+    _r.seed(42)
+    for i in range(n):
+        t = i / n
+        # Pitch glides 600 -> 120 Hz (heavy descent)
+        f1 = 600 - 480 * t
+        f2 = 300 - 240 * t
+        phase1 += 2 * math.pi * f1 / SAMPLE_RATE
+        phase2 += 2 * math.pi * f2 / SAMPLE_RATE
+        # Mix sine + saw + noise for grit
+        sample = (math.sin(phase1) * 0.55
+                  + math.sin(phase2) * 0.30
+                  + (_r.random() * 2 - 1) * 0.25)
+        out.append(sample)
+    env = _envelope(n, attack=0.02, release=0.12)
+    return [s * 0.55 * e for s, e in zip(out, env)]
+
+
+def make_ufo_hum() -> list[float]:
+    """Ascending sci-fi UFO hum with vibrato — sounds otherworldly.
+    ~420ms total."""
+    n = int(0.42 * SAMPLE_RATE)
+    out = []
+    phase1 = phase2 = 0.0
+    for i in range(n):
+        t = i / n
+        # Pitch rises 280 -> 520 Hz with vibrato on top
+        f_base = 280 + 240 * t
+        # Vibrato at 8 Hz, ±40 Hz depth
+        f1 = f_base + 40 * math.sin(2 * math.pi * 8 * t * (n / SAMPLE_RATE))
+        f2 = f_base * 1.5
+        phase1 += 2 * math.pi * f1 / SAMPLE_RATE
+        phase2 += 2 * math.pi * f2 / SAMPLE_RATE
+        sample = (math.sin(phase1) * 0.65
+                  + math.sin(phase2) * 0.30
+                  + math.sin(phase1 * 0.5) * 0.20)
+        out.append(sample)
+    env = _envelope(n, attack=0.04, release=0.08)
+    return [s * 0.50 * e for s, e in zip(out, env)]
+
+
 def main() -> None:
     repo_root = Path(__file__).resolve().parent.parent
     audio_dir = repo_root / "assets" / "audio"
@@ -126,6 +173,8 @@ def main() -> None:
         "impact.wav": make_impact,
         "banker_ouch.wav": make_banker_ouch,
         "alien_laser.wav": make_alien_laser,
+        "asteroid_whoosh.wav": make_asteroid_whoosh,
+        "ufo_hum.wav": make_ufo_hum,
     }
     for fname, fn in builders.items():
         samples = fn()
