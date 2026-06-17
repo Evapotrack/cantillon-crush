@@ -5,8 +5,9 @@ Produces:
   - icon.iconset/    (macOS iconset directory)
   - icon.icns        (macOS app icon — generated via `iconutil` if available)
 
-Icon design: orange ₿ symbol on dark background, with a cowrie-shell ring around
-it as a callback to the seashells starting tier. Pixel-art style.
+Icon design: the endgame Laser-Eye Satoshi — a black hooded figure with glowing
+laser eyes — on a dark disc with a Bitcoin-orange ring. The most striking,
+memetic art in the game, drawn at high fidelity for crisp Dock rendering.
 """
 
 from __future__ import annotations
@@ -16,71 +17,98 @@ import subprocess
 import sys
 from pathlib import Path
 
+# Make the cantillon_crush package importable when run as a script.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
 import pygame
 
+from cantillon_crush import constants as C, sprites
 
-BITCOIN_ORANGE = (247, 147, 26)
+
+BITCOIN_ORANGE = C.BITCOIN_ORANGE
+LASER_RED = getattr(C, "LASER_RED", (224, 44, 44))
 DARK_BG = (15, 15, 30)
-COWRIE_CREAM = (245, 222, 179)
+DARK_BG_TOP = (28, 26, 48)
+HOOD = (24, 24, 30)
+HOOD_LIGHT = (44, 44, 54)
+HOOD_SHADOW = (10, 10, 14)
+FACE_SHADOW = (6, 6, 9)
 
 
-def draw_cowrie(surf: pygame.Surface, cx: int, cy: int, w: int, h: int) -> None:
-    """Draw a large, recognizable cowrie shell centered at (cx, cy)."""
-    cream = (248, 236, 205)
-    cream_dark = (212, 188, 150)
-    spot = (190, 160, 120)
-    slit = (90, 70, 55)
-
-    body = pygame.Rect(cx - w // 2, cy - h // 2, w, h)
-    # Body egg shape
-    pygame.draw.ellipse(surf, cream, body)
-    # Dome shading on the top half
-    pygame.draw.ellipse(surf, cream_dark, (cx - w // 2 + w // 12, cy - h // 2 + h // 16, w - w // 6, h // 2))
-    pygame.draw.ellipse(surf, cream, (cx - w // 2 + w // 12, cy - h // 2 + h // 16, w - w // 6, h // 2 - h // 20))
-    # Speckles
-    for fx, fy in ((-0.25, -0.2), (0.2, -0.1), (-0.15, 0.25), (0.28, 0.2), (0.05, -0.3)):
-        pygame.draw.circle(surf, spot, (int(cx + fx * w), int(cy + fy * h)), max(3, w // 40))
-    # Long toothed central slit
-    slit_w = max(3, w // 30)
-    pygame.draw.line(surf, slit, (cx, cy - h // 2 + h // 8), (cx, cy + h // 2 - h // 8), slit_w)
-    tooth_len = max(4, w // 18)
-    step = max(6, h // 18)
-    for ty in range(cy - h // 2 + h // 6, cy + h // 2 - h // 8, step):
-        pygame.draw.line(surf, slit, (cx - tooth_len, ty), (cx - slit_w, ty), max(2, w // 60))
-        pygame.draw.line(surf, slit, (cx + slit_w, ty), (cx + tooth_len, ty), max(2, w // 60))
-    # Outline
-    pygame.draw.ellipse(surf, cream_dark, body, max(2, w // 64))
+def _glow(surf: pygame.Surface, center, radius: int, color, layers: int = 6) -> None:
+    """Draw a soft additive radial glow at center."""
+    cx, cy = center
+    glow = pygame.Surface((radius * 2, radius * 2), pygame.SRCALPHA)
+    for i in range(layers, 0, -1):
+        r = int(radius * i / layers)
+        alpha = int(60 * (1 - (i - 1) / layers))
+        pygame.draw.circle(glow, (*color, alpha), (radius, radius), r)
+    surf.blit(glow, (cx - radius, cy - radius), special_flags=pygame.BLEND_RGBA_ADD)
 
 
 def draw_icon(size: int) -> pygame.Surface:
-    """Draw the icon at the given size (1024 for master).
+    """Draw the Laser-Eye Satoshi icon at the given size (1024 for master).
 
-    Design: a big cowrie shell (the game's starting currency + ammo) as the
-    centerpiece, on a dark disc with a Bitcoin-orange ring — the journey from
-    shells to Bitcoin in one image.
+    A black hooded figure with glowing laser eyes and outward beams, on a dark
+    disc ringed in Bitcoin orange — the game's endgame character.
     """
-    import math
-
     surf = pygame.Surface((size, size), pygame.SRCALPHA)
+    cx = size // 2
 
-    cx, cy = size // 2, size // 2
+    def f(frac: float) -> int:
+        return int(size * frac)
 
-    # Rounded dark background disc
-    pygame.draw.circle(surf, DARK_BG, (cx, cy), int(size * 0.48))
-    # Bitcoin-orange ring
-    pygame.draw.circle(surf, BITCOIN_ORANGE, (cx, cy), int(size * 0.46), max(4, size // 80))
+    R = f(0.48)
 
-    # Centerpiece cowrie shell (the main art)
-    draw_cowrie(surf, cx, cy, int(size * 0.62), int(size * 0.74))
+    # Everything inside the disc is drawn on `content`, then masked to the
+    # circle so nothing (cloak, beams, glow) spills past the rim.
+    content = pygame.Surface((size, size), pygame.SRCALPHA)
 
-    # Small Bitcoin-orange ₿ accent at lower-right (the destination tier)
-    font_size = int(size * 0.18)
-    try:
-        font = pygame.font.SysFont("Helvetica", font_size, bold=True)
-    except Exception:
-        font = pygame.font.SysFont(None, font_size, bold=True)
-    btext = font.render("B", True, BITCOIN_ORANGE)
-    surf.blit(btext, btext.get_rect(center=(int(cx + size * 0.30), int(cy + size * 0.30))))
+    # Dark background with a subtle vertical gradient (top lighter).
+    for y in range(size):
+        t = y / size
+        col = tuple(int(DARK_BG_TOP[i] * (1 - t) + DARK_BG[i] * t) for i in range(3))
+        pygame.draw.line(content, col, (0, y), (size, y))
+
+    # Ambient red glow behind the figure's head.
+    _glow(content, (cx, f(0.46)), f(0.20), LASER_RED, layers=7)
+
+    # Cloak / shoulders.
+    pygame.draw.ellipse(content, HOOD, (f(0.16), f(0.62), f(0.68), f(0.42)))
+    pygame.draw.ellipse(content, HOOD_LIGHT, (f(0.16), f(0.62), f(0.68), f(0.42)), max(2, f(0.006)))
+
+    # Hooded head — outer hood, then a darker face cavity.
+    pygame.draw.ellipse(content, HOOD, (cx - f(0.21), f(0.20), f(0.42), f(0.50)))
+    pygame.draw.ellipse(content, HOOD_LIGHT, (cx - f(0.21), f(0.20), f(0.42), f(0.50)), max(2, f(0.006)))
+    # Hood peak.
+    pygame.draw.polygon(content, HOOD, [
+        (cx, f(0.16)), (cx - f(0.14), f(0.30)), (cx + f(0.14), f(0.30)),
+    ])
+    # Face cavity (deep shadow inside the hood).
+    pygame.draw.ellipse(content, FACE_SHADOW, (cx - f(0.135), f(0.31), f(0.27), f(0.34)))
+
+    # Two glowing laser eyes with horizontal beams (Twitter-style).
+    eye_y = f(0.45)
+    for sgn, ex in ((-1, cx - f(0.06)), (1, cx + f(0.06))):
+        # Beam shooting outward to the disc edge.
+        beam_end = cx + sgn * f(0.42)
+        beam = pygame.Surface((size, size), pygame.SRCALPHA)
+        pygame.draw.line(beam, (*LASER_RED, 230), (ex, eye_y), (beam_end, eye_y), max(3, f(0.012)))
+        pygame.draw.line(beam, (255, 230, 210, 255), (ex, eye_y), (beam_end, eye_y), max(1, f(0.004)))
+        content.blit(beam, (0, 0), special_flags=pygame.BLEND_RGBA_ADD)
+        # Eye glow + hot core.
+        _glow(content, (ex, eye_y), f(0.05), LASER_RED, layers=5)
+        pygame.draw.circle(content, LASER_RED, (ex, eye_y), f(0.022))
+        pygame.draw.circle(content, (255, 245, 235), (ex, eye_y), f(0.010))
+
+    # Mask the whole interior to the disc.
+    mask = pygame.Surface((size, size), pygame.SRCALPHA)
+    pygame.draw.circle(mask, (255, 255, 255, 255), (cx, cx), R)
+    content.blit(mask, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
+    surf.blit(content, (0, 0))
+
+    # Bitcoin-orange ring border (on top of the clean disc edge).
+    pygame.draw.circle(surf, BITCOIN_ORANGE, (cx, cx), R, max(4, size // 80))
 
     return surf
 

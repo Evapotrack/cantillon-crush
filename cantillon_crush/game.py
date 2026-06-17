@@ -16,6 +16,7 @@ from enum import Enum
 
 import pygame
 
+from cantillon_crush import __version__
 from cantillon_crush import constants as C
 from cantillon_crush import sprites
 from cantillon_crush.bankers import Banker
@@ -581,6 +582,8 @@ class GameEngine:
         if int(self.title_elapsed * 2) % 2 == 0:
             self._center(self.font_med.render("Press any key", True, C.WHITE), sh // 2 + 60)
         self._center(self.font_small.render("Crush the fiat. Stack the sound.", True, (180, 180, 180)), sh - 60)
+        ver = self.font_small.render(f"v{__version__}", True, (120, 120, 120))
+        self.screen.blit(ver, (sw - ver.get_width() - 12, sh - ver.get_height() - 10))
 
     def _draw_profile_select(self) -> None:
         sw, sh = self.screen.get_size()
