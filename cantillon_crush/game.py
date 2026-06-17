@@ -279,9 +279,10 @@ class GameEngine:
             bankers = []
             for a, bx in zip(archetypes, xs):
                 b = Banker(archetype=a, x=bx)
-                b.level_difficulty_multiplier = 1.0 + 0.05 * (C.FINAL_LEVEL - 1)
+                b.level_difficulty_multiplier = (
+                    1.0 + 0.05 * (C.FINAL_LEVEL - 1)) * C.GLOBAL_DIFFICULTY_MULT
                 bankers.append(b)
-            spawn_interval = 0.45
+            spawn_interval = 0.45 / C.GLOBAL_DIFFICULTY_MULT
             # Secret level is the longest fight in the game (doubled v0.13.1).
             enemies_to_spawn = int(100 + C.FINAL_LEVEL * 8)
             self.current_level = Level(
@@ -301,8 +302,11 @@ class GameEngine:
             if theme_key in C.MODERN_BANKER_KEYS:
                 archetype = C.BankerArchetype.TECH_CBDC
             banker = Banker(archetype=archetype, x=C.BASE_WIDTH / 2)
-            banker.level_difficulty_multiplier = 1.0 + 0.05 * (level_number - 1)
-            spawn_interval = max(0.4, ENEMY_SPAWN_INTERVAL_BASE - (level_number - 1) * 0.05)
+            banker.level_difficulty_multiplier = (
+                1.0 + 0.05 * (level_number - 1)) * C.GLOBAL_DIFFICULTY_MULT
+            spawn_interval = max(
+                0.4, (ENEMY_SPAWN_INTERVAL_BASE - (level_number - 1) * 0.05)
+                / C.GLOBAL_DIFFICULTY_MULT)
             # Doubled 2026-06-17 (v0.13.1) for meatier levels: was 25 + 4L
             # (~45s at L1), now 50 + 8L (~90s at L1, ~3min at L17).
             enemies_to_spawn = int(50 + level_number * 8)
