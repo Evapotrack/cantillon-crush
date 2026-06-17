@@ -1,7 +1,7 @@
-# Cantillon Crush — session handoff (2026-06-17)
+# Cantillon Crush — session handoff (2026-06-17, end of session #2)
 
 Snapshot at session end so the next session can resume cold. Working tree
-clean; remote in sync at v0.11.0 (`850135c`).
+clean; remote in sync at v0.13.0 (`25532f4`).
 
 ## How to resume on the user's Mac
 
@@ -11,9 +11,16 @@ cd ~/btc-research && git pull origin main && \
   ./scripts/build_and_install.sh
 ```
 
-End-of-script should print `Source version: 0.11.0` and
-`Bundled version: 0.11.0`. Double-click `~/Desktop/Cantillon Crush.app` —
-title screen bottom-right should read `v0.11.0`.
+End-of-script should print `Source version: 0.13.0` and
+`Bundled version: 0.13.0`. Double-click `~/Desktop/Cantillon Crush.app` —
+title screen bottom-right reads `v0.13.0`.
+
+**User has TWO Macs in play:**
+- Apple Silicon MacBook Air (original session) — Homebrew at `/opt/homebrew`
+- 2018 Intel MacBook Pro (current session) — Homebrew at `/usr/local`,
+  Python 3.12 installed via brew, venv at `games/cantillon-crush/.venv`.
+  Profiles stored at `~/Library/Application Support/Cantillon Crush/profiles/`
+  but profiles from the other Mac don't sync.
 
 ## Test gate before resuming
 
@@ -22,146 +29,175 @@ cd ~/btc-research/games/cantillon-crush && \
   SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy python -m pytest -q
 ```
 
-Expected: `47 passed, 1 warning`.
+Expected: `48 passed, 1 warning`.
 
-## What's shipping in v0.11.0 (untested by user as of session end)
+## What's in v0.13.0 (PENDING USER PLAYTEST)
 
-- Menu theme MP3 loops across every non-gameplay screen.
-- 6 gameplay tracks routed per tier (cowrie / silver / gold / bitcoin /
-  laser) plus a dedicated track for the secret level (#99). Mapping:
-  - Cowrie L1–3 → Glug; Silver L4–7 → drip; Gold L8–10 → Business;
-    Bitcoin L11–14 → Shield; Laser L15–17 → Bankrupt; Secret L99 → Slummin.
-  - Two spares on disk: Tendons, Landing.
-- 1.5 s land-gap between menu music stopping and gameplay music starting.
-- Per-track `_TRACK_GAIN` loudness leveling (hand-tuned defaults).
-- `scripts/measure_audio_levels.py` for rigorous EBU R128 recalibration.
-- Real Stink'n logo at `assets/stinkn/logo.jpeg` (bundled into the .app).
-- v0.9.4 fixed the .app crash on first-input via per-user profile dir.
-- Build script now stamps + verifies version via Info.plist + PlistBuddy.
+Session #2 pushed v0.12.0 through v0.13.0 across 4 phases. **User has NOT
+yet played v0.13.0** — they ended the session before testing. Resume by
+asking how the playthrough went.
 
-## OPEN: top-7 code-review findings (queued for next session)
+**Phase 1 (v0.12.0): Economy + sequential level unlocks**
+- Sequential level unlocks: clear L1 → L2 appears, clear L2 → L3, etc.
+  Tier purchases no longer auto-unlock level blocks (damage boost only).
+- Energy economy rebalanced ~95% cheaper:
+  - Silver 10k→300, Gold 50k→1,500, Bitcoin 250k→7,500, Laser 1M→35,000
+  - Attachments: Cannabis 30k→1.5k, Halo 150k→7.5k, Pirate 500k→25k
+  - Secret-skin buyout: 25M → 150k
+- ENERGY_PER_KILL_BASE: 1 → 5 (geometric ×1.25 unchanged).
+- enemies_to_spawn: `15 + 2L` → `25 + 4L` (longer levels).
+- Verified curve: beat each level once → 68k Energy total, enough for
+  Laser + most upgrades.
 
-Code review (10-agent recall sweep) surfaced 15 findings. The top 7 affect
-imminent play-testing and should be fixed BEFORE the user finds them
-manually. User has not yet picked a "fix" scope — they were going to choose
-between "fix top 7" / "fix all 15" / specific numbers.
+**Phase 2 (v0.12.1): UX + visual polish**
+- Bigger fonts (16/24/48 → 22/32/56).
+- Main menu left-aligned (was centered).
+- **Currency: COWRIE SHELLS** in big gold text directly under the title.
+- Guest profile: `[G]` on Profile Select creates ephemeral in-memory
+  Profile; `is_guest=True`; `_save_profile` syncs to memory but
+  `Profile.save()` no-ops; wipes on quit/close/log-out.
+- Level Select redesigned: top preview panel shows 130px emblem + "Level N"
+  + theme name + historical one-liner for cursor-focused level. Compact
+  list of completed-levels+1 below, newest at top.
+- New `LEVEL_DESCRIPTION` table in constants.py (one line per level).
+- Starry background scrolls during gameplay via `_level_elapsed * 30`
+  parallax offset.
+- Skin cards: 150×120 → 200×180.
 
-Ranked by severity:
+**Phase 2.5 (v0.12.2): 30% smaller window**
+- Window: 1280×720 → 896×504 (WINDOW_SCALE = 0.70).
+- BASE_WIDTH/HEIGHT stay at 1280×720 (all game logic unchanged).
+- main.py renders to an offscreen Surface at BASE size, then
+  `pygame.transform.scale`-blits to the smaller window each frame.
+- Mouse events translated from window coords back to base coords.
 
-1. **scripts/generate_icon.py:95** — `draw_icon()` docstring promises a
-   per-pixel alpha mask to the disc but no mask is applied. Cloak +
-   shadow shapes spill past the orange ring. Fix: blit a circle alpha
-   mask over `disc` with `BLEND_RGBA_MIN` before returning.
+**Phase 3 (v0.13.0): Audio + 7 code-review fixes**
+- **L1 audio starts at 10s offset** (new `_LEVEL_AUDIO_OFFSET` table in
+  audio.py; future tracks can be tuned the same way).
+- `audio.init()`: retries silently on failure instead of poisoning
+  `_MIXER_OK=False` forever (fixes Bluetooth-headphones-connect-late
+  silencing the game).
+- `audio.play_*`: `_LOADED_TRACK` + `_CURRENT_TRACK` only set after
+  `play()` succeeds — no more lying cache after mid-call errors.
+- `sprites._stinkn_logo_path()`: now checks `sys._MEIPASS` so the
+  bundled `logo.jpeg` actually loads from a frozen .app.
+- Stink'n logo on Milestones screen no longer clips off the top
+  (centers using actual height, not hardcoded y=52).
+- Character-select handler reads `self.player.unlocked_tiers()`
+  (closes the half-applied v0.9.2 fix).
+- `profile._profiles_dir()`: legacy cwd-relative probe gated on
+  `not sys.frozen` — frozen .app no longer hijacks unrelated
+  profiles/ dirs in the launch cwd.
+- `pkill -x` instead of `pkill -f` in build script (was killing
+  editors/terminals with project path in argv).
+- After PlistBuddy stamps Info.plist, re-codesign with
+  `--force --deep --sign -` so Gatekeeper accepts the bundle.
+- generate_icon.py: mask disc to circle silhouette before
+  compositing — cloak/shadow shapes no longer spill past the rim.
+  Regenerated icon.png + iconset.
+- measure_audio_levels.py: pick QUIETEST track as reference (was
+  max, which produced all-1.0 gains that needed amplification).
+- queue_message: dedupe consecutive identical toasts AND cap queue
+  at 4 (no 20s UI lockup on cascading milestone unlock).
 
-2. **cantillon_crush/sprites.py:1228** — `stinkn_logo()` height grew
-   ~85% (`width*0.42` → `width*0.78`) but `_draw_milestones` still
-   centers it at y=52 — top edge clips to y≈-73. Fix: center at
-   `y = logo.get_height()/2 + 12` (or shrink the canvas back).
+**Phase 4 (v0.13.0): Banker sprite redesign**
+- All 8 BankerArchetype sprites redrawn from stick-figure rectangles
+  to head-and-shoulders portraits with trapezoid suit + V-lapels +
+  white shirt + tie + oval head + ears + jawline.
+- Per-archetype distinguishing features: Volcker hair + reading
+  glasses, panic eyes + sweat drops, CBDC visor + combover,
+  helicopter rotor + bald top, gold lapel pin + smug smirk, Warburg
+  round glasses + heavy moustache, Aldrich walrus moustache + bowtie,
+  Vanderlip slick hair + pince-nez.
+- Same 96×72 canvas — no callers move.
 
-3. **cantillon_crush/sprites.py:1186** — `_stinkn_logo_path()` doesn't
-   check `sys._MEIPASS`, so the bundled `logo.jpeg` is invisible to the
-   frozen .app. User just shipped the brand logo and it won't load in the
-   build. Fix: extract a shared `_resolve_assets()` helper that mirrors
-   `audio._assets_dir()` (checks pkg_dir.parent, pkg_dir, and _MEIPASS),
-   use from both modules.
+## Confirmed working (verified during session)
 
-4. **cantillon_crush/game.py:624** — Character-select handler still
-   reads `self.profile.get_unlocked_tiers()`, but the draw at line 1343
-   was switched to `self.player.unlocked_tiers()`. The v0.9.2 fix is
-   only half-applied — UI can lie (card shows UNLOCKED, key press says
-   "Unlock X first"). Fix: change line 624 to player.unlocked_tiers().
+- Music plays (user confirmed in v0.11.0+).
+- `.app` launches without crashing (v0.9.4 fixed the profile-dir
+  permission crash).
+- Build script verifies version via Info.plist + PlistBuddy correctly
+  (v0.9.3+).
+- 2018 Intel MacBook Pro: Homebrew + Python 3.12 + venv all set up;
+  build_and_install.sh produced a working v0.11.0 → v0.13.0 binary.
 
-5. **scripts/measure_audio_levels.py:130** — picks LOUDEST track as
-   reference; gains are then clamped to 1.0, so output is always
-   `{all: 1.000}` — a no-op. Should pick the QUIETEST track (use `min`
-   not `max`). Otherwise the loudness-leveling tool the user just got
-   is broken.
+## STILL OPEN (not in v0.13.0 — for next session)
 
-6. **cantillon_crush/profile.py:100** — legacy `Path('profiles')` probe
-   is cwd-relative; an unrelated `profiles/` dir in cwd with .json
-   (Firefox, Thunderbird, sync folders) hijacks the save location. Fix:
-   gate the legacy detection on `sys.frozen` (only honor it for
-   source-mode runs), or drop it entirely.
+### From code review, NOT yet fixed
+8 lower-priority findings remain (top 7 were fixed in Phase 3):
+- audio.py: `pre_init` no-ops because pygame.init already ran (low)
+- sprites.py:676 — leaf strain motif draws midrib then covers it
+- game.py: WASD inconsistency between Skins and Attachments screens
+- audio.py: `_gameplay_track_for` unnecessary lazy import + misleading comment
+- game.py: `__init__` + `_to()` both call `play_menu_music` redundantly
+- game.py: duplicate `secret_open` predicate at two sites
+- profile.py: hand-rolled per-OS path logic (advisory — could use platformdirs)
+- attachment_spark_sprite rotation cache unbounded (~360 entries cap)
 
-7. **scripts/build_and_install.sh:98** — PlistBuddy stamps Info.plist
-   AFTER PyInstaller's ad-hoc codesign — invalidates the signature with
-   no re-sign. Gatekeeper rejects on AirDrop / quarantine and future
-   macOS local-launch checks will also reject. Fix: after the PlistBuddy
-   block, run `codesign --force --deep --sign - "${APP_PATH}"`.
+### Skin sprite art improvements (user request #10, deferred)
+Phase 4 covered bankers but NOT skins. User asked for "skin sprites need
+design improvement". Current 12 skins are functional but rough pixel art:
+pirate, miner, cypherpunk, satoshi, spiderman→"Web Slinger",
+shrek→"Swamp Ogre", chief→"Spartan", zombie, astronaut,
+jesus→"Laser-Eye Messiah", ash→"Ash Ketchup", mewtwo→"MewToo",
+plus the secret 13th `stinkn_candle`. Each needs the same
+head-and-shoulders polish that bankers just got.
 
-## OPEN: items 8–15 (lower-impact, queued)
+### Real Stink'n logo
+- File at `assets/stinkn/logo.jpeg` (`06f647a`).
+- The v0.13.0 loader fix (Phase 3) makes it load from frozen .app now.
+- User needs to confirm on next playthrough that the Milestones screen
+  shows the real logo instead of the procedural fallback.
 
-8. audio.py:124 — `_MIXER_OK` poisoned permanently on first failure
-9. audio.py:141 + 174 — `_LOADED_TRACK` set before `play()` succeeds
-10. build_and_install.sh:40 — `pkill -f` matches editors / terminals
-11. game.py:146 — toast queue unbounded (final-tier unlock locks UI ~20s)
-12. sprites.py:930 + game.py:1193 — `binary_rain_layer` allocates per-frame
-13. audio.py:122 — `pre_init` no-ops because `pygame.init` already ran
-14. sprites.py:676 — leaf strain motif draws midrib then covers it
-15. game.py:580 — WASD inconsistency between Skins and Attachments screens
-
-Plus 8 dropped-from-top-15 nitpicks documented in the last review message.
-
-## OPEN: queued features (not bugs, user-requested)
-
-- **Verify real Stink'n logo actually displays** after fix #3 above —
-  user copied `logo.jpeg` into `assets/stinkn/` and committed it
-  (`06f647a`), but bug #3 means it currently won't load from the .app.
-- **Play-test the entire game** end-to-end. User has v0.11.0 installed
-  on Desktop and was about to test when the 5-hour limit approached.
-  Watch for: art quality issues, gameplay balance, milestone unlock
-  chain (esp. final tier cascading toasts — bug #11), secret level entry
-  flow, audio levels across tiers.
-
-## OPEN: deferred art-quality calls
-
-User flagged "candle and shell icon look terrible" mid-session and chose:
-- Icon: redesigned as native high-fidelity Laser-Eye Satoshi (v0.9.1)
-  — current build looks OK in the rendered preview, but item #1 above
-  may be why it still looks off when blown up.
-- Strain candles: redesigned in v0.8.0 to match the real Stink'n
-  product photo (black aluminum tin, yellow flame, strain initial on
-  band, motif disambiguator). User hasn't seen this build yet.
+### Playtest feedback queue (empty as of session end)
+User has not yet played v0.13.0. Resume by asking how it felt, then
+batch their bug reports into v0.13.1.
 
 ## Context the next session must NOT forget
 
 - **Repo discipline:** `/home/user/btc-research/CLAUDE.md` says commit
-  straight to `main`, no feature branches, no force pushes, no
-  `--no-verify`, no `git add -A`. The Bitcoin/AI/macro research corpus
-  conventions still apply — falsification ledger, triangulate-before-canon,
-  buy-signal / DCA / scarcity-walls docs are co-located in this same repo.
-- **Stinkn repo access:** scoped tools can only see `evapotrack/btc-research`,
-  not `evapotrack/stinkn`. User cloned stinkn to `~/stinkn` themselves and
-  copied the logo across.
-- **Profiles location on user's Mac:**
-  `~/Library/Application Support/Cantillon Crush/profiles/` — they may
-  already have an "alice" or "newbie" profile from v0.9.4 onward.
-- **No `numpy` in the project's runtime deps** — the icon generator was
-  rewritten in v0.9.3 to avoid `pygame.surfarray.pixels_alpha`. Keep
-  any new code numpy-free unless added explicitly to `pyproject.toml`.
+  straight to `main`, no feature branches, no force pushes,
+  no `--no-verify`, no `git add -A`.
+- **Stinkn repo access:** scoped tools only see `evapotrack/btc-research`,
+  not `evapotrack/stinkn`. User has stinkn cloned to `~/stinkn` on the
+  Apple Silicon Mac (`gh repo clone Evapotrack/stinkn`).
+- **Profile location:**
+  `~/Library/Application Support/Cantillon Crush/profiles/`.
+  Per-Mac, not synced.
+- **No numpy in runtime deps** — icon generator was numpy-free since
+  v0.9.3. Keep it that way unless added explicitly to pyproject.toml.
+- **Window scale:** changing `C.WINDOW_SCALE` (currently 0.70) resizes
+  the OS window without touching any layout code — the scale-blit
+  pipeline in main.py handles everything.
+- **L1 audio offset is 10s** (`audio._LEVEL_AUDIO_OFFSET[1] = 10.0`).
+  Add more entries to this dict to tune other tracks' intro skips.
 
 ## Suggested first action next session
 
-Ask the user: "Pick up where we left off?" — then either:
-(a) **Fix top 7** code-review findings and ship v0.12.0, or
-(b) **Wait for play-test feedback** if they ran the game and have new bug
-    reports, or
-(c) Both: fix top 7 first (so the user is testing against fixed art),
-    then collect their play-test notes.
+Ask: **"How did v0.13.0 feel? Anything broken, ugly, or wrong?"**
 
-Most likely: (c).
+Most likely paths from there:
+- (a) Specific bug reports → fix surgically, ship as v0.13.1
+- (b) "Levels too short/long" → tune `enemies_to_spawn` formula or
+  `ENERGY_PER_KILL_BASE`
+- (c) "Skins look bad" → do the Phase-4-style redesign pass on
+  `skin_sprite()` (12+1 skins)
+- (d) "Audio levels are off" → run `scripts/measure_audio_levels.py`
+  on the user's Mac, paste the dict into audio.py's `_TRACK_GAIN`
 
-## Version history this session
+## Version history (session #2)
 
-v0.6.0 — finished economy refactor + Stink'n milestones + Jekyll secret level
-v0.7.0 — radiating ammo attachments (3 tiers)
-v0.8.0 — art upgrades + secret 13th skin + 25M Energy buyout path
-v0.9.0 — cowrie-shell icon back, real Stink'n logo path, secret-level visibility
-v0.9.1 — native high-fidelity Laser-Eye Satoshi icon
-v0.9.2 — harden build script (defeat stale-bundle launches) + QA fixes
-v0.9.3 — drop numpy dep from icon generator
-v0.9.4 — fix .app crash via writable per-user profile dir
-v0.10.0 — menu theme music + audio module + profile-path test override
-v0.11.0 — per-tier gameplay music + 1.5 s land-gap + loudness leveling
+v0.12.0 — Phase 1: economy rebalance + sequential level unlocks
+v0.12.1 — Phase 2: bigger fonts, left-aligned menu, currency under
+  title, Guest profile, Level Select preview panel, scrolling
+  starfield, bigger skin cards
+v0.12.2 — Phase 2.5: 30% smaller window via scale-blit pipeline
+v0.13.0 — Phase 3+4: L1 audio 10s offset, 7 code-review fixes,
+  banker sprite redesign
 
-(plus ~6 inter-version patches for build script + logo + icon iterations)
+## Where to find the previous handoff
+
+Session #1's full handoff is committed at `792f8e0`, file:
+`games/cantillon-crush/HANDOFF.md` (overwritten by this update).
+Original content covers v0.6.0 through v0.11.0 and the 15-finding
+code-review sweep that produced Phase 3's fix list.
