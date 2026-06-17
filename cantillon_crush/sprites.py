@@ -1759,10 +1759,12 @@ def attachment_spark_sprite(attachment_key: str, size: int = 18,
             # lanceolate (lance-shaped) blade with a darker midrib and serrated
             # edges, radiating from a central node. The middle leaflet is the
             # longest; outer leaflets get progressively shorter.
-            leaf_lt = (130, 210, 90)
-            leaf = (90, 180, 70)
-            leaf_dk = (45, 120, 50)
-            ink = (15, 50, 25)
+            # v0.13.58: punchier palette so the leaf pops against the black
+            # gameplay background instead of reading as a green smear.
+            leaf_lt = (170, 240, 110)
+            leaf = (110, 210, 80)
+            leaf_dk = (55, 140, 55)
+            ink = (10, 60, 25)
             node_x, node_y = cx, cy + f(0.18)
             # Thin stem (petiole) from the base of the leaf to the node.
             pygame.draw.line(surf, leaf_dk,

@@ -152,15 +152,30 @@ class GameEngine:
 
     def _to(self, s: GameState) -> None:
         self.state = s
-        # Music routing: menu theme on every non-gameplay screen, the
-        # tier-appropriate gameplay track on LEVEL_PLAYING (with the secret
-        # level (#99) getting its own dedicated track).
+        # Music routing v0.13.58: gameplay tracks stream continuously
+        # through LEVEL_COMPLETE / GAME_OVER and into the next level if
+        # it shares the same audio file (e.g. L11 -> L12 both on
+        # gameplay_bitcoin). The pygame mixer is started with loops=-1
+        # in audio.play_gameplay_music, so if the song hits its end
+        # during a LEVEL_COMPLETE pause it loops back to the start
+        # automatically — no manual restart needed.
         if s == GameState.LEVEL_PLAYING and self.current_level is not None:
-            # Cut the menu theme immediately, then defer the gameplay track
-            # by ~1.5 s so play "lands" before the track starts (deliberate
-            # gap, set in update()).
-            audio.stop_music()
-            self._gameplay_music_delay = 1.5
+            target = audio._gameplay_track_for(self.current_level.level_number)
+            if audio.current_track() == target:
+                # Same audio file as the previous level — keep streaming
+                # (no stop + 1.5s delay, since that gap only mattered for
+                # cutting from the menu theme).
+                self._gameplay_music_delay = 0.0
+            else:
+                # Different track (tier changed): stop the current track,
+                # delay 1.5s, then start the new one.
+                audio.stop_music()
+                self._gameplay_music_delay = 1.5
+        elif s in (GameState.LEVEL_COMPLETE, GameState.GAME_OVER):
+            # Leave the gameplay track playing through the result screen.
+            # If the song loops mid-screen, that's fine — pygame handles
+            # the wrap-around for loops=-1 tracks.
+            self._gameplay_music_delay = 0.0
         else:
             self._gameplay_music_delay = 0.0
             audio.play_menu_music()
@@ -352,9 +367,11 @@ class GameEngine:
             spawn_interval = max(
                 floor, (ENEMY_SPAWN_INTERVAL_BASE - (level_number - 1) * 0.10)
                 / C.GLOBAL_DIFFICULTY_MULT)
-            # v0.13.43: bumped 55+9L -> 65+10L after L1/L2 too-easy report.
-            # L1: 64 -> 75, L17: 208 -> 235.
-            enemies_to_spawn = int(65 + level_number * 10)
+            # v0.13.58: bumped 65+10L -> 70+11L after L6 too-easy report
+            # (player picked up Cannabis Leaves attachment which adds
+            # ~50% effective DPS; level needs to keep pace).
+            # L1: 75 -> 81, L6: 125 -> 136, L17: 235 -> 257.
+            enemies_to_spawn = int(70 + level_number * 11)
             enemies_to_spawn = int(enemies_to_spawn
                                     * C.laser_block_setting(level_number, "count_mult", 1.0))
             # Kardashev bonus level (L18): roughly double the spawn density
@@ -2347,9 +2364,12 @@ class GameEngine:
             self.screen.blit(spr, spr.get_rect(center=(int(p.x), int(p.y))))
         # World events (asteroid + UFO) — drawn over enemies, under HUD.
         self._draw_world_events()
-        # Radiating attachment sparks (cannabis leaves / energy swords / etc.)
+        # Radiating attachment sparks (cannabis leaves / energy swords /
+        # pirate cutlasses). Render size bumped 18 -> 26 in v0.13.58 so
+        # the detailed leaf / sword sprites are actually readable at
+        # gameplay distance.
         for spark in lvl.sparks:
-            spr = sprites.attachment_spark_sprite(spark.attachment, 18, spark.angle)
+            spr = sprites.attachment_spark_sprite(spark.attachment, 26, spark.angle)
             self.screen.blit(spr, spr.get_rect(center=(int(spark.x), int(spark.y))))
         self.player.draw(self.screen)
         # Quantum-bomb purple-flash screen effect: peaks at start,
