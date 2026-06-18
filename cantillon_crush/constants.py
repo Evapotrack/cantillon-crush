@@ -197,7 +197,12 @@ SECRET_LEVEL_ENEMY_HP_MULT = 3.5
 # to absorb Laser-tier + max-attachment damage and the alien itself was a
 # single-shot kill at pierce-5. Multiplied onto base hp at spawn (alien
 # included), so even the chaff requires multiple hits.
-KARDASHEV_LEVEL_ENEMY_HP_MULT = 2.5
+# v0.13.78: 2.5 -> 2.2 after Gus's data showed L18 was beatable but only
+# 1 completion in ~19 attempts (18 deaths) on Laser+Pirate — "slightly
+# too hard." Aliens (8 HP base) dominate the spawn at ~30% share, so a
+# 12% HP cut speeds alien clears and indirectly throttles the fast
+# scatter-orb pressure (1109 passed vs 355 killed in the run).
+KARDASHEV_LEVEL_ENEMY_HP_MULT = 2.2
 
 # Standard-level per-level enemy HP curve. Each ammo tier ~doubles damage
 # (1→2→3→5→10), so without an HP curve the level right after unlocking a
