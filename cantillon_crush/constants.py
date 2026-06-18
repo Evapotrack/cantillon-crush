@@ -624,8 +624,10 @@ PLAYER_MAX_LIVES = 5
 #   v0.13.79: -10% (1.55 -> 1.40) — user request to make every level less
 #             difficult across the board. Pulls banker speed/fire-rate and
 #             enemy spawn density down proportionally everywhere.
+#   v0.13.80: -5% more (1.40 -> 1.33) — another slight ease so every level
+#             is a touch more achievable.
 # Knob it down for easier, up for harder; affects every level proportionally.
-GLOBAL_DIFFICULTY_MULT = 1.40
+GLOBAL_DIFFICULTY_MULT = 1.33
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Enemies (3 types per design spec)
