@@ -626,8 +626,9 @@ PLAYER_MAX_LIVES = 5
 #             enemy spawn density down proportionally everywhere.
 #   v0.13.80: -5% more (1.40 -> 1.33) — another slight ease so every level
 #             is a touch more achievable.
+#   v0.13.81: -3% more (1.33 -> 1.29) — small further ease per user request.
 # Knob it down for easier, up for harder; affects every level proportionally.
-GLOBAL_DIFFICULTY_MULT = 1.33
+GLOBAL_DIFFICULTY_MULT = 1.29
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Enemies (3 types per design spec)
@@ -933,15 +934,17 @@ ENEMY_POOL_BY_KEY = {
                     EnemyType.CBDC_DRONE, EnemyType.STABLECOIN,
                     EnemyType.STABLECOIN,
                     EnemyType.HYPERINFLATION_NOTE),
-    # Kardashev I (bonus L18): red-and-blue heavy + a higher alien share so
-    # the charged-scatter telegraph happens often enough to actually punish
-    # a player coasting on Laser+Pirate Sword. Hyperinflation/CBDC/alien
+    # Kardashev I (bonus L18): red-and-blue heavy + an alien share so
+    # the charged-scatter telegraph happens often enough to punish a
+    # player coasting on Laser+Pirate Sword. Hyperinflation/CBDC/alien
     # carry most of the weight; dollars + stables are background filler.
+    # v0.13.81: alien share trimmed 3 -> 2 (~30% -> ~22% of the pool)
+    # after playtest feedback that the aliens were the dominant cause of
+    # L18 deaths.
     "kardashev": (EnemyType.HYPERINFLATION_NOTE, EnemyType.HYPERINFLATION_NOTE,
                   EnemyType.HYPERINFLATION_NOTE,
                   EnemyType.CBDC_DRONE, EnemyType.CBDC_DRONE,
                   EnemyType.KARDASHEV_ALIEN, EnemyType.KARDASHEV_ALIEN,
-                  EnemyType.KARDASHEV_ALIEN,
                   EnemyType.STABLECOIN, EnemyType.DOLLAR_BILL),
     # Secret Jekyll Island level: red-and-blue heavy, no aliens. Hyperinflation
     # notes carry the screen (50%), CBDC drones add tanky chaff (25%), with
