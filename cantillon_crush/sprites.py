@@ -618,7 +618,7 @@ def ufo_sprite(width: int, height: int) -> pygame.Surface:
     spacing = (width - 32) // n_lights
     for i in range(n_lights):
         lx = 16 + i * spacing + spacing // 2
-        col = light_on if i % 2 == 0 else (200, 160, 60)
+        col = light_on if i % 2 == 0 else light_off
         pygame.draw.circle(surf, col, (lx, light_y), 3)
 
     # Top body highlight strip
@@ -852,11 +852,6 @@ def banker_sprite(archetype: C.BankerArchetype) -> pygame.Surface:
 
     _SPRITE_CACHE[key] = surf
     return surf
-
-
-def banker_projectile_sprite(enemy_type: C.EnemyType) -> pygame.Surface:
-    """Banker's fired projectiles look the same as the enemy they spawn."""
-    return enemy_sprite(enemy_type)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1427,61 +1422,6 @@ def skin_sprite(key: str, size: int | None = None) -> pygame.Surface:
 
     _SPRITE_CACHE[cache_key] = surf
     return surf
-
-
-def _draw_strain_motif(surf, motif, cx, cy, r, color, ink):
-    """Draw a small per-strain emblem (radius r) on the candle label."""
-    if motif == "cake":
-        for i, w in enumerate((r * 1.6, r * 1.1, r * 0.6)):
-            yy = cy + r - i * r * 0.7
-            pygame.draw.rect(surf, color, (cx - w / 2, yy - r * 0.5, w, r * 0.55))
-    elif motif == "leaf":
-        pygame.draw.line(surf, ink, (cx, cy + r), (cx, cy - r), 2)
-        pygame.draw.ellipse(surf, color, (cx - r, cy - r, r, r * 1.4))
-        pygame.draw.ellipse(surf, color, (cx, cy - r, r, r * 1.4))
-    elif motif == "cloud":
-        for dx, dy, rr in ((-r * 0.5, 0, r * 0.7), (r * 0.5, 0, r * 0.7), (0, -r * 0.4, r * 0.8)):
-            pygame.draw.circle(surf, color, (int(cx + dx), int(cy + dy)), int(rr))
-    elif motif == "star":
-        pts = []
-        for i in range(10):
-            ang = -math.pi / 2 + i * math.pi / 5
-            rad = r if i % 2 == 0 else r * 0.45
-            pts.append((cx + rad * math.cos(ang), cy + rad * math.sin(ang)))
-        pygame.draw.polygon(surf, color, pts)
-    elif motif == "candy":
-        pygame.draw.circle(surf, color, (cx, cy), int(r * 0.7))
-        for sgn in (-1, 1):
-            pygame.draw.polygon(surf, color, [
-                (cx + sgn * r * 0.6, cy - r * 0.5), (cx + sgn * r * 1.1, cy),
-                (cx + sgn * r * 0.6, cy + r * 0.5)])
-    elif motif == "glue":
-        pygame.draw.circle(surf, color, (cx, cy), int(r * 0.8))
-        pygame.draw.circle(surf, color, (int(cx - r * 0.5), int(cy + r * 0.4)), int(r * 0.4))
-        pygame.draw.circle(surf, color, (int(cx + r * 0.5), int(cy + r * 0.5)), int(r * 0.3))
-    elif motif == "cherry":
-        pygame.draw.circle(surf, color, (int(cx - r * 0.45), int(cy + r * 0.4)), int(r * 0.5))
-        pygame.draw.circle(surf, color, (int(cx + r * 0.45), int(cy + r * 0.4)), int(r * 0.5))
-        pygame.draw.line(surf, ink, (int(cx - r * 0.45), int(cy + r * 0.4)), (cx, int(cy - r)), 2)
-        pygame.draw.line(surf, ink, (int(cx + r * 0.45), int(cy + r * 0.4)), (cx, int(cy - r)), 2)
-    elif motif == "splash":
-        pygame.draw.circle(surf, color, (cx, cy), int(r * 0.7))
-        for ang in range(0, 360, 60):
-            a = math.radians(ang)
-            pygame.draw.circle(surf, color, (int(cx + r * 1.1 * math.cos(a)), int(cy + r * 1.1 * math.sin(a))), max(1, int(r * 0.18)))
-    elif motif == "apple":
-        pygame.draw.circle(surf, color, (cx, cy + int(r * 0.1)), int(r * 0.8))
-        pygame.draw.line(surf, ink, (cx, int(cy - r * 0.6)), (cx, int(cy - r)), 2)
-        pygame.draw.ellipse(surf, (90, 160, 60), (cx, int(cy - r), int(r * 0.6), int(r * 0.4)))
-    elif motif == "lemon":
-        pygame.draw.ellipse(surf, color, (cx - r, cy - int(r * 0.6), 2 * r, int(r * 1.2)))
-    elif motif == "orange":
-        pygame.draw.circle(surf, color, (cx, cy), int(r * 0.85))
-        for ang in range(0, 360, 45):
-            a = math.radians(ang)
-            pygame.draw.line(surf, ink, (cx, cy), (int(cx + r * 0.85 * math.cos(a)), int(cy + r * 0.85 * math.sin(a))), 1)
-    else:
-        pygame.draw.circle(surf, color, (cx, cy), int(r * 0.7))
 
 
 def _orange_lambo_sprite(size: int) -> pygame.Surface:

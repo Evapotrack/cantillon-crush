@@ -30,7 +30,6 @@ from cantillon_crush.player import AttachmentSpark, Player
 from cantillon_crush.profile import (
     Profile, create_profile, list_profiles, login as do_login, profile_exists,
 )
-from cantillon_crush.tier_history import TIER_HISTORY
 
 
 class GameState(Enum):
@@ -1224,7 +1223,7 @@ class GameEngine:
         dist = _m.hypot(dx, dy) or 1.0
         vx = (dx / dist) * C.ASTEROID_SPEED
         vy = (dy / dist) * C.ASTEROID_SPEED
-        ast = Asteroid(x=x, y=y, vx=vx, vy=vy, radius=radius, edge_x=x)
+        ast = Asteroid(x=x, y=y, vx=vx, vy=vy, radius=radius)
         lvl.world_events.append(ast)
         # Whoosh on arrival (and the same SFX plays on departure via the
         # world-events update path so the streak has a sonic bookend).

@@ -25,7 +25,6 @@ class Enemy:
     coldcard: bool = False
     speed_modifier: float = 1.0
     points_when_killed: int = 0
-    spawn_time: float = 0.0
     denomination: str = "$"
     # v0.13.77: Coldcard pickups slowly spin while heat-seeking the player.
     coldcard_angle: float = 0.0
@@ -277,8 +276,6 @@ class Asteroid:
     state: str = "telegraph"   # "telegraph" → "active" → "done"
     timer: float = 0.0
     radius: float = field(default_factory=lambda: C.ASTEROID_SIZE / 2)
-    # Where the warning trail originates (the edge it'll enter from).
-    edge_x: float = 0.0
 
     def update(self, dt: float) -> None:
         self.timer += dt

@@ -211,8 +211,13 @@ class Profile:
         # Strip ephemeral-only fields from the serialized form so they don't
         # accidentally persist or break older loaders.
         payload = {k: v for k, v in asdict(self).items() if k != "is_guest"}
-        with path.open("w", encoding="utf-8") as f:
+        # Write atomically: dump to a temp file in the same dir, then replace.
+        # A crash mid-write would otherwise leave a truncated file that fails
+        # to load on next launch.
+        tmp = path.with_name(path.name + ".tmp")
+        with tmp.open("w", encoding="utf-8") as f:
             json.dump(payload, f, indent=2)
+        os.replace(tmp, path)
 
     @classmethod
     def load(cls, username: str) -> "Profile":
@@ -220,14 +225,24 @@ class Profile:
         path = _profile_path(username)
         if not path.exists():
             raise FileNotFoundError(f"No profile for {username}")
-        with path.open("r", encoding="utf-8") as f:
-            data = json.load(f)
+        try:
+            with path.open("r", encoding="utf-8") as f:
+                data = json.load(f)
+        except (json.JSONDecodeError, OSError) as exc:
+            raise ValueError(f"Profile for {username} is corrupt: {exc}") from exc
+        if not isinstance(data, dict):
+            raise ValueError(f"Profile for {username} is corrupt: not a JSON object")
         # Migrate from older schemas. Old "balance" was a sub-balance toward the
         # next tier; old "energy_total" was the lifetime/skin counter. We fold
         # both into the new spendable wallet so existing players don't lose
         # progress, and seed lifetime from energy_total when present.
-        legacy_energy_total = int(data.pop("energy_total", 0) or 0)
-        legacy_balance = int(data.pop("balance", 0) or 0)
+        def _as_int(value: object) -> int:
+            try:
+                return int(value or 0)
+            except (TypeError, ValueError):
+                return 0
+        legacy_energy_total = _as_int(data.pop("energy_total", 0))
+        legacy_balance = _as_int(data.pop("balance", 0))
         data.pop("points_lifetime", None)
         if "selected_tier" not in data:
             data["selected_tier"] = data.get("permanent_tier", C.Tier.SEASHELLS.value)
@@ -241,6 +256,8 @@ class Profile:
         data.setdefault("selected_attachment", "")
         data.setdefault("milestones_met", [])
         data.setdefault("stats", {})
+        if not isinstance(data["stats"], dict):
+            data["stats"] = {}
         data.setdefault("stinkn_ammo_selected", False)
         # v0.13.68: deaths_by_level schema migrated from int counts to
         # a list of {tier, attachment} records per death. Convert any
