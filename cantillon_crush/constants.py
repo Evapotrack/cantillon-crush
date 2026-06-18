@@ -191,7 +191,8 @@ SECRET_QUANTUM_PROBABILITY_MULT = 0.5
 # Per-spawn HP multiplier applied inside the secret level. Bumped 2.0 -> 3.5
 # in v0.13.17 — Laser ammo + Pirate Sword sparks were still trivializing the
 # fight; needs another tier of toughness on the chaff to land.
-SECRET_LEVEL_ENEMY_HP_MULT = 3.5
+# v0.13.83: 3.5 -> 3.465 (-1%) per user request — small L99-only ease.
+SECRET_LEVEL_ENEMY_HP_MULT = 3.465
 
 # Kardashev (L18) bonus-level HP multiplier. Standard enemies aren't built
 # to absorb Laser-tier + max-attachment damage and the alien itself was a
@@ -202,7 +203,8 @@ SECRET_LEVEL_ENEMY_HP_MULT = 3.5
 # too hard." Aliens (8 HP base) dominate the spawn at ~30% share, so a
 # 12% HP cut speeds alien clears and indirectly throttles the fast
 # scatter-orb pressure (1109 passed vs 355 killed in the run).
-KARDASHEV_LEVEL_ENEMY_HP_MULT = 2.2
+# v0.13.83: 2.2 -> 2.178 (-1%) per user request — small L18-only ease.
+KARDASHEV_LEVEL_ENEMY_HP_MULT = 2.178
 
 # Standard-level per-level enemy HP curve. Each ammo tier ~doubles damage
 # (1→2→3→5→10), so without an HP curve the level right after unlocking a
