@@ -1530,6 +1530,10 @@ class GameEngine:
                 if enemy.coldcard:
                     self._collect_coldcard(lvl, enemy)
                     continue
+                # During post-hit i-frames the player is immune; enemies pass
+                # through harmlessly rather than being destroyed for free.
+                if self.player.is_invulnerable:
+                    continue
                 alive = self.player.take_hit()
                 if enemy in lvl.enemies:
                     lvl.enemies.remove(enemy)

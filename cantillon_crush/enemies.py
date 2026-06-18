@@ -201,10 +201,15 @@ class KardashevAlien(Enemy):
         self.y += 35 * dt * self.speed_modifier
         # Horizontal sweep — pause while charging so it telegraphs the blast.
         if not self.charging:
-            self.sweep_x += self.direction * self.sweep_speed * dt
+            # Reverse at the sweep bound first, then move sweep_x and x by the
+            # same delta so the position tracker and the on-screen x stay in
+            # lockstep (previously they used different directions on the turn
+            # frame and drifted apart over time).
             if abs(self.sweep_x) > 220:
                 self.direction *= -1
-            self.x += self.direction * self.sweep_speed * dt
+            delta = self.direction * self.sweep_speed * dt
+            self.sweep_x += delta
+            self.x += delta
         # Cycle timer drives charge / fire.
         self.cycle_timer += dt
         if self.charging:
