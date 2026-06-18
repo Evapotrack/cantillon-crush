@@ -258,9 +258,14 @@ class Player:
                               attachment=self.attachment)
         return [proj]
 
-    def gain_life(self) -> None:
-        """Grant +1 life (Coldcard hardware-wallet pickup, v0.13.74)."""
+    def gain_life(self) -> bool:
+        """Grant +1 life (Coldcard hardware-wallet pickup, v0.13.74), capped
+        at C.PLAYER_MAX_LIVES total (v0.13.77). Returns True if a life was
+        actually added, False if already at the cap."""
+        if self.lives >= C.PLAYER_MAX_LIVES:
+            return False
         self.lives += 1
+        return True
 
     def take_hit(self) -> bool:
         if self.is_invulnerable:

@@ -17,7 +17,7 @@ from cantillon_crush.player import Player
 
 
 def test_version() -> None:
-    assert __version__ == "0.13.76"
+    assert __version__ == "0.13.77"
 
 
 def test_tier_config_completeness() -> None:
@@ -102,6 +102,19 @@ def test_player_starts_at_seashells() -> None:
     assert p.damage_per_shot == 1
     assert p.next_unlock_tier() == C.Tier.SILVER
     assert p.next_unlock_cost() == C.TIER_ENERGY_COST[C.Tier.SILVER]
+
+
+def test_coldcard_gain_life_caps_at_max() -> None:
+    p = Player()
+    p.lives = 1
+    # Each pickup adds one life until the cap, then no-ops.
+    added = []
+    for _ in range(10):
+        added.append(p.gain_life())
+    assert p.lives == C.PLAYER_MAX_LIVES
+    # Exactly (MAX - 1) successful adds from a starting 1 life.
+    assert sum(added) == C.PLAYER_MAX_LIVES - 1
+    assert p.gain_life() is False
 
 
 def test_earning_is_banked_at_level_end_not_mid_run() -> None:

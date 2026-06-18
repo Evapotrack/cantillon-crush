@@ -27,6 +27,8 @@ class Enemy:
     points_when_killed: int = 0
     spawn_time: float = 0.0
     denomination: str = "$"
+    # v0.13.77: Coldcard pickups slowly spin while heat-seeking the player.
+    coldcard_angle: float = 0.0
 
     def __post_init__(self) -> None:
         hp, speed_mod, points = C.ENEMY_CONFIG[self.enemy_type]
@@ -49,6 +51,21 @@ class Enemy:
         # Default: straight down
         self.y += 60 * dt * self.speed_modifier
 
+    # v0.13.77: Coldcard pickups ignore their host-type movement entirely.
+    # They home in on the player (like a CBDC drone) and rotate slowly so
+    # the orange calculator reads as a special, magnetic collectible.
+    COLDCARD_SPEED = 150.0          # px/sec toward the player
+    COLDCARD_SPIN = 60.0            # degrees/sec
+
+    def coldcard_update(self, dt: float, player_x: float = 0.0,
+                        player_y: float = 0.0) -> None:
+        dx = player_x - self.x
+        dy = player_y - self.y
+        dist = math.hypot(dx, dy) or 1.0
+        self.x += (dx / dist) * self.COLDCARD_SPEED * dt
+        self.y += (dy / dist) * self.COLDCARD_SPEED * dt
+        self.coldcard_angle = (self.coldcard_angle + self.COLDCARD_SPIN * dt) % 360.0
+
     def get_rect(self) -> pygame.Rect:
         sprite = sprites.enemy_sprite(self.enemy_type, self.denomination, self.orange_glow, self.quantum_bomb, self.coldcard)
         return sprite.get_rect(center=(int(self.x), int(self.y)))
@@ -58,6 +75,8 @@ class Enemy:
 
     def draw(self, screen: pygame.Surface) -> None:
         sprite = sprites.enemy_sprite(self.enemy_type, self.denomination, self.orange_glow, self.quantum_bomb, self.coldcard)
+        if self.coldcard:
+            sprite = pygame.transform.rotate(sprite, self.coldcard_angle)
         rect = sprite.get_rect(center=(int(self.x), int(self.y)))
         screen.blit(sprite, rect)
 
@@ -207,6 +226,10 @@ class KardashevAlien(Enemy):
         return 1.0 - (self.charge_remaining / self.CHARGE_DURATION)
 
     def draw(self, screen: pygame.Surface) -> None:
+        # Coldcard pickups use the base spinning-orange render regardless of
+        # the host enemy type (v0.13.77).
+        if self.coldcard:
+            return Enemy.draw(self, screen)
         sprite = sprites.enemy_sprite(self.enemy_type, self.denomination,
                                        self.orange_glow, self.quantum_bomb,
                                        self.coldcard)

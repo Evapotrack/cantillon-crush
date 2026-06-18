@@ -327,25 +327,25 @@ def enemy_sprite(enemy_type: C.EnemyType, denomination: str = "$",
     # calculator-shaped device (dark plastic body, amber LCD screen, button
     # grid, Bitcoin-orange power LED). Shooting or touching it grants +1 life.
     if coldcard:
-        # Body
-        body = (28, 30, 36)
-        edge = (90, 95, 105)
+        # Bitcoin-orange calculator body (v0.13.77 — was dark plastic).
+        body = C.BITCOIN_ORANGE
+        edge = (255, 200, 120)
         pygame.draw.rect(surf, body, (4, 2, _BW - 8, _BH - 4), border_radius=3)
         pygame.draw.rect(surf, edge, (4, 2, _BW - 8, _BH - 4), 1, border_radius=3)
-        # LCD screen (amber, like the real Coldcard mk5's OLED tone)
-        pygame.draw.rect(surf, (50, 35, 8), (7, 5, _BW - 14, 9))
-        pygame.draw.rect(surf, (240, 180, 60), (8, 6, _BW - 16, 7))
+        # LCD screen (dark amber on the orange shell)
+        pygame.draw.rect(surf, (60, 38, 6), (7, 5, _BW - 14, 9))
+        pygame.draw.rect(surf, (255, 224, 150), (8, 6, _BW - 16, 7))
         # Tiny "+1" hint on the LCD
-        _draw_letter(surf, "+1", (60, 35, 0), (_BW // 2, 9), size=7)
-        # Button grid (4x3 of small rectangles)
-        btn = (190, 195, 200)
+        _draw_letter(surf, "+1", (90, 50, 0), (_BW // 2, 9), size=7)
+        # Button grid (4x3 of small dark rectangles for contrast on orange)
+        btn = (60, 42, 16)
         for row in range(3):
             for col in range(4):
                 bx = 6 + col * 6
                 by = 16 + row * 5
                 pygame.draw.rect(surf, btn, (bx, by, 4, 3))
-        # Bitcoin-orange power LED in the top-right corner
-        pygame.draw.circle(surf, C.BITCOIN_ORANGE, (_BW - 8, 4), 2)
+        # White power LED in the top-right corner
+        pygame.draw.circle(surf, (255, 255, 255), (_BW - 8, 4), 2)
         surf = pygame.transform.smoothscale(surf, (ENEMY_W, ENEMY_H))
         _SPRITE_CACHE[key] = surf
         return surf

@@ -1091,7 +1091,12 @@ class GameEngine:
             if spark.is_expired(C.BASE_WIDTH, C.BASE_HEIGHT):
                 lvl.sparks.remove(spark)
         for enemy in lvl.enemies[:]:
-            enemy.update(dt, self.player.x)
+            # Coldcard pickups heat-seek the player instead of running their
+            # host-type movement (v0.13.77).
+            if enemy.coldcard:
+                enemy.coldcard_update(dt, self.player.x, self.player.y)
+            else:
+                enemy.update(dt, self.player.x)
             if enemy.is_offscreen(C.BASE_HEIGHT):
                 # Pass-through tracking (v0.13.68): enemy exited off the
                 # bottom unkilled. Lets balance analysis see which enemy
@@ -1531,10 +1536,13 @@ class GameEngine:
                     return
 
     def _collect_coldcard(self, lvl, enemy) -> None:
-        """Coldcard mk5 hardware-wallet pickup: +1 life, no energy reward,
-        no damage. Triggered by shooting OR touching the target."""
-        self.player.gain_life()
-        self.show_message("COLDCARD +1 LIFE!", 1.8)
+        """Coldcard mk5 hardware-wallet pickup: +1 life (capped at
+        PLAYER_MAX_LIVES), no energy reward, no damage. Triggered by
+        shooting OR touching the target."""
+        if self.player.gain_life():
+            self.show_message("COLDCARD +1 LIFE!", 1.8)
+        else:
+            self.show_message(f"COLDCARD — LIVES FULL ({C.PLAYER_MAX_LIVES})", 1.8)
         if self.profile is not None:
             self.profile.record_enemy_impact(
                 lvl.level_number, enemy.enemy_type.value)
@@ -2336,7 +2344,8 @@ class GameEngine:
             (enemy_icon(C.EnemyType.DOLLAR_BILL, quantum=True), "Quantum Bomb (very rare)",
              "Purple atom dollar. Clears the screen + freezes the banker 3s.", (200, 150, 255)),
             (enemy_icon(C.EnemyType.DOLLAR_BILL, coldcard=True), "Coldcard mk5 (very rare)",
-             "Hardware-wallet pickup. Shoot or touch for +1 life.", (240, 180, 60)),
+             "Orange hardware wallet that homes in on you. Shoot or touch "
+             f"for +1 life (max {C.PLAYER_MAX_LIVES}).", C.BITCOIN_ORANGE),
         ]
         y = 110
         for icon, name, desc, color in rows:

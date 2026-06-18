@@ -597,6 +597,9 @@ PLAYER_SHOOT_COOLDOWN = 0.2      # seconds between shots (non-laser tiers)
 # carrying players through enemy buffs — mistakes now actually punish.
 PLAYER_START_LIVES = 2
 PLAYER_INVULN_AFTER_HIT = 1.0
+# v0.13.77: hard cap on accumulated lives. Coldcard pickups grant +1 life
+# but can never push the player above this total.
+PLAYER_MAX_LIVES = 5
 
 # Global difficulty multiplier applied across the board (banker speed +
 # fire rate, enemy spawn rate). Tuned 2026-06-17:
