@@ -381,6 +381,9 @@ STINKN_AMMO_NAME = "Stink'n Purple"
 STINKN_AMMO_TAGLINE = "Oversized purple fireball. Bestowed by the Candle."
 STINKN_AMMO_DAMAGE = 8
 STINKN_AMMO_PROJECTILE_SCALE = 1.30
+# Spin speed (deg/sec) for the round purple fireball. Consecutive shots
+# alternate sign so the stream counter-rotates (v0.13.79).
+STINKN_AMMO_SPIN_SPEED = 360.0
 # "Ridiculous-but-fair" buyout: ~25M Energy — well above the minimum grind
 # floor for the legit unlock path. Anyone willing to pay this much has played
 # enough that handing over the cosmetic is fine. Tunable. Applied to every
@@ -618,8 +621,11 @@ PLAYER_MAX_LIVES = 5
 #   v0.13.45: +12% more (cumulative 1.40) — L4/L5 still soft on Cowrie.
 #   v0.13.51: +5% more (cumulative 1.47) — L11 user playthrough request.
 #   v0.13.53: +5% more (cumulative 1.55) — L14 still slightly too easy.
+#   v0.13.79: -10% (1.55 -> 1.40) — user request to make every level less
+#             difficult across the board. Pulls banker speed/fire-rate and
+#             enemy spawn density down proportionally everywhere.
 # Knob it down for easier, up for harder; affects every level proportionally.
-GLOBAL_DIFFICULTY_MULT = 1.55
+GLOBAL_DIFFICULTY_MULT = 1.40
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Enemies (3 types per design spec)

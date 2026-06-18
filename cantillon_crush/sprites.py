@@ -284,23 +284,30 @@ def projectile_sprite(tier: C.Tier, powerup: bool = False) -> pygame.Surface:
 
 
 def stinkn_projectile_sprite() -> pygame.Surface:
-    """Oversized purple fireball — Stink'n Candle special ammo (v0.13.75)."""
+    """Round, swirled purple fireball — Stink'n Candle special ammo.
+
+    v0.13.79: redrawn circular (was a vertical ellipse) with an off-center
+    flame swirl so the spin the engine applies reads clearly on screen."""
     key = "proj_stinkn_purple"
     if key in _SPRITE_CACHE:
         return _SPRITE_CACHE[key]
-    _BW, _BH = 18, 26
-    surf = _new_surface(_BW, _BH)
-    cx, cy = _BW // 2, _BH // 2
-    # Outer purple flame
-    pygame.draw.ellipse(surf, (104, 78, 158), (0, 0, _BW, _BH))
-    # Brighter purple core
-    pygame.draw.ellipse(surf, (151, 122, 205), (2, 3, _BW - 4, _BH - 6))
-    # Hot inner highlight (yellow-white, like the Stink'n logo flame)
-    pygame.draw.ellipse(surf, (242, 221, 96), (cx - 3, cy - 5, 6, 9))
-    pygame.draw.ellipse(surf, (255, 250, 220), (cx - 1, cy - 4, 3, 5))
-    out_w = int(PROJECTILE_W * C.STINKN_AMMO_PROJECTILE_SCALE)
-    out_h = int(PROJECTILE_H * C.STINKN_AMMO_PROJECTILE_SCALE)
-    surf = pygame.transform.smoothscale(surf, (out_w, out_h))
+    _D = 24
+    surf = _new_surface(_D, _D)
+    cx, cy = _D // 2, _D // 2
+    r = _D // 2 - 1
+    # Outer purple ball
+    pygame.draw.circle(surf, (104, 78, 158), (cx, cy), r)
+    pygame.draw.circle(surf, (151, 122, 205), (cx, cy), r - 2)
+    # Off-center comet-style flame swirl so rotation is visible: a hot
+    # yellow-white core pulled toward one side, with a tapering tail.
+    pygame.draw.circle(surf, (242, 221, 96), (cx + 3, cy - 3), 5)
+    pygame.draw.circle(surf, (255, 250, 220), (cx + 4, cy - 4), 2)
+    # Tail streak curling off the core (asymmetric → spin reads).
+    pygame.draw.polygon(surf, (210, 180, 240), [
+        (cx + 3, cy - 3), (cx - 6, cy + 5), (cx - 2, cy + 7),
+    ])
+    out = int(round(PROJECTILE_W * C.STINKN_AMMO_PROJECTILE_SCALE))
+    surf = pygame.transform.smoothscale(surf, (out, out))
     _SPRITE_CACHE[key] = surf
     return surf
 

@@ -1377,7 +1377,9 @@ class GameEngine:
                     damage * C.LASER_BLOCK_SPARK_DAMAGE_MULT)))
             # Fan: one spark to each side, alternating angle.
             for sgn in (-1.0, 1.0):
-                ang = sgn * (35 + random.uniform(-15, 15))  # degrees from vertical
+                # v0.13.79: fan slightly wider (base 35->38, jitter ±15->±19)
+                # so the attachment spray covers a touch more of the field.
+                ang = sgn * (38 + random.uniform(-19, 19))  # degrees from vertical
                 rad = math.radians(ang)
                 vx = speed * math.sin(rad)
                 vy = -speed * math.cos(rad) * 0.4  # mostly sideways, slight upward
@@ -2699,6 +2701,8 @@ class GameEngine:
             # smaller cosmetic purple fireball as before.
             if p.stinkn and not p.is_powerup:
                 spr = sprites.stinkn_projectile_sprite()
+                if p.spin:
+                    spr = pygame.transform.rotate(spr, p.angle)
             elif self.player.skin == C.SECRET_SKIN_KEY:
                 spr = sprites.stinkn_fireball_sprite(p.is_powerup)
             else:

@@ -36,6 +36,11 @@ class Projectile:
     # is drawn as an oversized purple fireball instead of the tier sprite
     # and uses STINKN_AMMO_DAMAGE for its impact calc.
     stinkn: bool = False
+    # Spin state for the Stink'n purple fireball (v0.13.79). `spin` is in
+    # degrees/sec; alternating shots get opposite signs so the stream of
+    # fireballs visibly counter-rotates. `angle` is ticked each frame.
+    spin: float = 0.0
+    angle: float = 0.0
     # Attachment radiator state — the projectile periodically emits sparks
     # (cannabis leaves, energy swords, etc.) while in flight.
     attachment: str = ""        # attachment key ("" = none)
@@ -43,6 +48,8 @@ class Projectile:
 
     def update(self, dt: float) -> None:
         self.y -= self.speed * dt
+        if self.spin:
+            self.angle = (self.angle + self.spin * dt) % 360.0
 
     def is_offscreen(self) -> bool:
         return self.y < -20
@@ -113,6 +120,9 @@ class Player:
     # v0.13.75: Stink'n Candle special-ammo toggle. Only meaningful once
     # the SECRET_SKIN_KEY is in owned_skins; otherwise stays False.
     stinkn_ammo_selected: bool = False
+    # v0.13.79: flips each Stink'n purple shot so consecutive fireballs
+    # counter-rotate.
+    _stinkn_spin_sign: int = 1
 
     # ─── Tier / economy queries ──────────────────────────────────────────
 
@@ -252,9 +262,14 @@ class Player:
         else:
             tier = self.selected_tier
             pierces = self.max_laser_pierce if tier == C.Tier.SATOSHI_LASER else 1
+            spin = 0.0
+            if self.stinkn_ammo_selected:
+                # Alternate spin direction each shot (v0.13.79).
+                spin = self._stinkn_spin_sign * C.STINKN_AMMO_SPIN_SPEED
+                self._stinkn_spin_sign *= -1
             proj = Projectile(x=self.x, y=self.y - 20, tier=tier,
                               pierces_remaining=pierces,
-                              stinkn=self.stinkn_ammo_selected,
+                              stinkn=self.stinkn_ammo_selected, spin=spin,
                               attachment=self.attachment)
         return [proj]
 
