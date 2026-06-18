@@ -627,8 +627,10 @@ PLAYER_MAX_LIVES = 5
 #   v0.13.80: -5% more (1.40 -> 1.33) — another slight ease so every level
 #             is a touch more achievable.
 #   v0.13.81: -3% more (1.33 -> 1.29) — small further ease per user request.
+#   v0.13.82: -4% more (1.29 -> 1.24) — levels still slightly too hard per
+#             playtest; another small across-the-board ease.
 # Knob it down for easier, up for harder; affects every level proportionally.
-GLOBAL_DIFFICULTY_MULT = 1.29
+GLOBAL_DIFFICULTY_MULT = 1.24
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Enemies (3 types per design spec)
