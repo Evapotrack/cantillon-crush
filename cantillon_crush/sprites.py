@@ -46,10 +46,6 @@ def _new_surface(w: int, h: int) -> pygame.Surface:
     return surf
 
 
-def _draw_filled_circle(surf: pygame.Surface, color, center, radius: int) -> None:
-    pygame.draw.circle(surf, color, center, radius)
-
-
 def _draw_letter(
     surf: pygame.Surface,
     letter: str,

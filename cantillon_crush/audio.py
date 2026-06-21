@@ -331,8 +331,6 @@ def _load_sfx() -> None:
 
     Failures (missing files / mixer not ready) are silent — the rest of the
     game stays playable without SFX, just quieter."""
-    import time as _time  # local to keep module-level imports lean
-
     for key in _SFX_KEYS:
         if key in _SFX:
             continue

@@ -53,6 +53,52 @@ class GameState(Enum):
 ENEMY_SPAWN_INTERVAL_BASE = 1.4
 
 
+@dataclass
+class KillParticle:
+    """Tiny single-pixel spark spawned at an enemy death point.
+
+    Pure pixel-art: a small rect of `color` that drifts in `(vx, vy)` and
+    fades out over `life` seconds (no anti-aliasing, no per-particle
+    surface allocation — drawn each frame with a single screen.fill on a
+    pygame.Rect). v0.13.89 minor visual polish.
+    """
+    x: float
+    y: float
+    vx: float
+    vy: float
+    color: tuple
+    life: float = 0.30          # seconds remaining
+    size: int = 2
+
+    def update(self, dt: float) -> None:
+        self.x += self.vx * dt
+        self.y += self.vy * dt
+        self.vy += 120 * dt      # slight gravity so sparks arc down
+        self.life -= dt
+
+    @property
+    def alive(self) -> bool:
+        return self.life > 0
+
+
+@dataclass
+class MuzzleFlash:
+    """One-shot ~2-frame white glow at projectile spawn point. Drawn as a
+    handful of stacked pixel rects so it stays inside the retro aesthetic.
+    """
+    x: float
+    y: float
+    life: float = 0.08           # seconds remaining (~5 frames @60fps)
+    color: tuple = (255, 240, 180)
+
+    def update(self, dt: float) -> None:
+        self.life -= dt
+
+    @property
+    def alive(self) -> bool:
+        return self.life > 0
+
+
 # One-line historical taglines shown under the focused card on the Currency
 # screen. Kept short so they don't crowd the cards.
 _TIER_TAGLINE = {
@@ -74,6 +120,11 @@ class Level:
     enemies: list = field(default_factory=list)
     player_projectiles: list = field(default_factory=list)
     sparks: list = field(default_factory=list)  # active AttachmentSpark instances
+    # v0.13.89: minor visual polish — short-lived pixel particles spawned
+    # on enemy death + one-frame muzzle glows on player fire. Pure cosmetic;
+    # never read by gameplay logic.
+    kill_particles: list = field(default_factory=list)
+    muzzle_flashes: list = field(default_factory=list)
     energy_earned: int = 0
     spawn_timer: float = 0.0
     spawn_interval: float = ENEMY_SPAWN_INTERVAL_BASE
@@ -114,6 +165,11 @@ class GameEngine:
         # Quantum-bomb purple-flash timer (drawn over the play field for
         # the duration; ticks down each frame). User request v0.13.4.
         self._quantum_flash: float = 0.0
+        # Player-damage red-flash timer (v0.13.89): brief full-screen red
+        # tint when the player takes a hit, peaking at the start and
+        # fading out over PLAYER_HIT_FLASH_SEC. Drawn after gameplay but
+        # under the HUD so health/score stay readable.
+        self._player_hit_flash: float = 0.0
         # Global music mute (toggled by [M] or bottom-right click).
         # Persists in profile.settings; restored on _init_player_from_profile.
         self.muted: bool = False
@@ -991,6 +1047,10 @@ class GameEngine:
             shots = self.player.shoot()
             assert self.current_level is not None
             self.current_level.player_projectiles.extend(shots)
+            # Visual polish (v0.13.89): brief muzzle glow when a shot
+            # actually fires (shoot() returns [] during the cooldown).
+            if shots:
+                self._spawn_muzzle_flash(self.player.x, self.player.y - 18)
 
     # ─── update ──────────────────────────────────────────────────────────
 
@@ -1049,6 +1109,17 @@ class GameEngine:
         self._level_elapsed += dt
         if self._quantum_flash > 0:
             self._quantum_flash = max(0.0, self._quantum_flash - dt)
+        if self._player_hit_flash > 0:
+            self._player_hit_flash = max(0.0, self._player_hit_flash - dt)
+        # Tick cosmetic particles + muzzle flashes; drop expired ones.
+        for kp in lvl.kill_particles[:]:
+            kp.update(dt)
+            if not kp.alive:
+                lvl.kill_particles.remove(kp)
+        for mf in lvl.muzzle_flashes[:]:
+            mf.update(dt)
+            if not mf.alive:
+                lvl.muzzle_flashes.remove(mf)
         self.player.update(dt, C.BASE_WIDTH)
         for b in lvl.all_bankers():
             b.update(dt, C.BASE_WIDTH)
@@ -1336,10 +1407,12 @@ class GameEngine:
                         self.profile.record_enemy_impact(
                             lvl.level_number, enemy.enemy_type.value)
                         self.profile.record_event_kill("asteroid")
+                    self._spawn_kill_particles(enemy)
                     lvl.enemies.remove(enemy)
             # Player check — true instakill, ignores invuln.
             if self.player.get_rect().colliderect(arect):
                 self.player.lives = 0
+                self._player_hit_flash = C.PLAYER_HIT_FLASH_SEC
 
     def _spawn_alien_scatter(self, alien: KardashevAlien) -> None:
         """Discharge the alien's charged blast: a downward fan of scatter orbs."""
@@ -1413,8 +1486,15 @@ class GameEngine:
                                 lvl.sparks.remove(spark)
                             break
                         if enemy.quantum_bomb:
+                            # _detonate_quantum already credits every cleared
+                            # enemy (including this one) and records kills
+                            # for each. Mirror the projectile path's early
+                            # break so we don't double-credit the trigger.
                             self._detonate_quantum(lvl)
-                        elif enemy.orange_glow:
+                            if spark in lvl.sparks:
+                                lvl.sparks.remove(spark)
+                            break
+                        if enemy.orange_glow:
                             self.player.activate_powerup()
                             self.show_message("ORANGE LASER!", 1.5)
                         gained = C.energy_per_kill(lvl.level_number)
@@ -1425,6 +1505,7 @@ class GameEngine:
                         if self.profile is not None:
                             self.profile.record_enemy_kill(
                                 lvl.level_number, enemy.enemy_type.value)
+                        self._spawn_kill_particles(enemy)
                         if enemy in lvl.enemies:
                             lvl.enemies.remove(enemy)
                     if spark in lvl.sparks:
@@ -1493,6 +1574,7 @@ class GameEngine:
                                 lvl.level_number, enemy.enemy_type.value)
                             if getattr(enemy, "from_ufo", False):
                                 self.profile.record_event_kill("ufo_alien_drop")
+                        self._spawn_kill_particles(enemy)
                         if enemy in lvl.enemies:
                             lvl.enemies.remove(enemy)
                     proj.pierces_remaining -= 1
@@ -1500,6 +1582,62 @@ class GameEngine:
                         if proj in lvl.player_projectiles:
                             lvl.player_projectiles.remove(proj)
                         break
+
+    # ─── visual polish helpers (v0.13.89) ──────────────────────────────
+    # Small cosmetic-only effects: ~4 single-pixel sparks at an enemy
+    # death point, and a one-shot muzzle glow at the player's projectile
+    # spawn. Neither allocates per-frame surfaces; both are drawn with
+    # direct screen.fill on pygame.Rect so we stay inside the 60fps
+    # budget. Pure pixel-art aesthetic (no anti-aliasing, no gradients).
+
+    _ENEMY_PARTICLE_COLORS: dict = {
+        # Per-type tint so the spark matches the enemy that died, e.g.
+        # green for dollars, hyperinflation pink, alien purple. Fallback
+        # is a neutral warm white.
+        C.EnemyType.DOLLAR_BILL:       (120, 220, 140),
+        C.EnemyType.HYPERINFLATION_NOTE: (255, 120, 200),
+        C.EnemyType.STABLECOIN:        (200, 200, 240),
+        C.EnemyType.CBDC_DRONE:        (140, 200, 255),
+        C.EnemyType.KARDASHEV_ALIEN:   (200, 140, 255),
+        C.EnemyType.KARDASHEV_SCATTER: (200, 140, 255),
+    }
+
+    def _spawn_kill_particles(self, enemy) -> None:
+        """Emit ~4 short-lived pixel sparks at the enemy's center."""
+        if self.current_level is None:
+            return
+        lvl = self.current_level
+        # Hard cap so heavy clears (e.g. quantum bomb tail-collateral) can
+        # never balloon the particle pool.
+        if len(lvl.kill_particles) > 80:
+            return
+        color = self._ENEMY_PARTICLE_COLORS.get(
+            enemy.enemy_type, (240, 220, 180))
+        # Orange-glow + quantum specials get a flashier tint so the
+        # "this dropped something" feedback reads through the spark burst.
+        if getattr(enemy, "orange_glow", False):
+            color = (255, 165, 50)
+        elif getattr(enemy, "quantum_bomb", False):
+            color = (200, 120, 255)
+        for _ in range(4):
+            ang = random.uniform(0, math.tau)
+            speed = random.uniform(50, 140)
+            lvl.kill_particles.append(KillParticle(
+                x=float(enemy.x), y=float(enemy.y),
+                vx=math.cos(ang) * speed,
+                vy=math.sin(ang) * speed - 30,   # bias upward initially
+                color=color,
+                life=random.uniform(0.22, 0.34),
+                size=2,
+            ))
+
+    def _spawn_muzzle_flash(self, x: float, y: float) -> None:
+        """One-shot small glow at the player's projectile spawn point."""
+        if self.current_level is None:
+            return
+        if len(self.current_level.muzzle_flashes) > 12:
+            return
+        self.current_level.muzzle_flashes.append(MuzzleFlash(x=x, y=y))
 
     def _detonate_quantum(self, lvl) -> None:
         """Quantum Bomb: clear every enemy on screen (each counts) + freeze
@@ -1538,6 +1676,10 @@ class GameEngine:
                 if self.player.is_invulnerable:
                     continue
                 alive = self.player.take_hit()
+                # Visual polish (v0.13.89): brief full-screen red tint so
+                # losing a life reads instantly even when the player is
+                # focused on the bullet field, not the heart counter.
+                self._player_hit_flash = C.PLAYER_HIT_FLASH_SEC
                 if enemy in lvl.enemies:
                     lvl.enemies.remove(enemy)
                 if not alive:
@@ -2723,6 +2865,33 @@ class GameEngine:
         for spark in lvl.sparks:
             spr = sprites.attachment_spark_sprite(spark.attachment, 32, spark.angle)
             self.screen.blit(spr, spr.get_rect(center=(int(spark.x), int(spark.y))))
+        # Kill particles (v0.13.89): tiny pixel sparks left at enemy
+        # death points. Drawn as solid rects (pixel-art aesthetic) over
+        # the play field but under the player so they read as background
+        # debris, not foreground UI.
+        for kp in lvl.kill_particles:
+            # Fade by shrinking — keeps it pixel-clean (no alpha surfaces).
+            t = max(0.0, min(1.0, kp.life / 0.30))
+            if t > 0.5:
+                size = kp.size + 1
+            elif t > 0.15:
+                size = kp.size
+            else:
+                size = max(1, kp.size - 1)
+            self.screen.fill(kp.color, pygame.Rect(
+                int(kp.x) - size // 2, int(kp.y) - size // 2, size, size))
+        # Muzzle flash (v0.13.89): one-shot 3-rect glow at the player's
+        # gun. Stays inside the retro look — just stacked solid pixels.
+        for mf in lvl.muzzle_flashes:
+            t = max(0.0, min(1.0, mf.life / 0.08))
+            r = max(1, int(round(3 + 2 * t)))   # 5px at peak, 3px at end
+            self.screen.fill(mf.color, pygame.Rect(
+                int(mf.x) - r // 2, int(mf.y) - r // 2, r, r))
+            # Cross-shape adds a tiny sparkle without smooth gradients.
+            self.screen.fill(mf.color, pygame.Rect(
+                int(mf.x) - r, int(mf.y), max(1, 2 * r - 1), 1))
+            self.screen.fill(mf.color, pygame.Rect(
+                int(mf.x), int(mf.y) - r, 1, max(1, 2 * r - 1)))
         self.player.draw(self.screen)
         # Quantum-bomb purple-flash screen effect: peaks at start,
         # fades out over 0.6s. Drawn AFTER everything so it veils the
@@ -2736,6 +2905,16 @@ class GameEngine:
             inner = pygame.Surface((sw_, sh_), pygame.SRCALPHA)
             inner.fill((255, 200, 255, int(80 * t)))
             self.screen.blit(inner, (0, 0), special_flags=pygame.BLEND_RGBA_ADD)
+        # Player hit-flash (v0.13.89): brief red full-screen tint after
+        # the player takes damage. Peaks at the start and fades out over
+        # PLAYER_HIT_FLASH_SEC. Drawn over gameplay so the impact reads
+        # instantly, but under the HUD so lives + score remain crisp.
+        if self._player_hit_flash > 0:
+            t = self._player_hit_flash / C.PLAYER_HIT_FLASH_SEC
+            sw_, sh_ = self.screen.get_size()
+            tint = pygame.Surface((sw_, sh_), pygame.SRCALPHA)
+            tint.fill((220, 30, 30, int(140 * t)))
+            self.screen.blit(tint, (0, 0))
         self._draw_hud()
 
     def _draw_hud(self) -> None:

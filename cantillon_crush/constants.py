@@ -67,7 +67,7 @@ class Tier(Enum):
 
 
 # Tier -> (damage_per_shot, unlock_cost, accent_color)
-# unlock_cost is denominated in the PREVIOUS tier's currency (see PREV_TIER):
+# unlock_cost is denominated in the PREVIOUS tier's currency:
 #   Silver costs 45 cowrie shells, Gold costs 55 silver, Bitcoin costs 65 gold,
 #   Laser Eyes costs 75 bitcoin. You earn 1 coin of your CURRENT (highest-unlocked)
 #   currency per enemy killed, banked at level completion. Tunable here.
@@ -77,14 +77,6 @@ TIER_CONFIG = {
     Tier.GOLD: (3, 55, GOLD_YELLOW),            # 55 silver
     Tier.BITCOIN: (5, 65, BITCOIN_ORANGE),      # 65 gold
     Tier.SATOSHI_LASER: (10, 75, LASER_RED),    # 75 bitcoin
-}
-
-# Which currency unlocks which (the tier you spend to unlock the next).
-PREV_TIER = {
-    Tier.SILVER: Tier.SEASHELLS,
-    Tier.GOLD: Tier.SILVER,
-    Tier.BITCOIN: Tier.GOLD,
-    Tier.SATOSHI_LASER: Tier.BITCOIN,
 }
 
 # Short human names used in unlock prompts ("Unlock Silver with 45 cowrie shells").
@@ -371,7 +363,6 @@ SKIN_COST = {k: c for k, _n, c in SKINS}
 # the 12 main skins above) so it doesn't break the bootstrap order.
 SECRET_SKIN_KEY = "stinkn_candle"
 SECRET_SKIN_NAME = "Stink'n Candle"
-SECRET_SKIN_DESC = "The reward for surviving Jekyll Island. Auto-unlocked."
 
 # v0.13.75: when the Stink'n Candle skin is unlocked, the player gains
 # access to a special ammo — large purple Stink'n fireballs — that
@@ -395,7 +386,6 @@ STINKN_AMMO_SPIN_SPEED = 360.0
 # commitment, but reachable for end-game grinders.
 SECRET_BUYOUT_ENERGY = 300_000
 SECRET_SKIN_BUYOUT_ENERGY = SECRET_BUYOUT_ENERGY
-ALL_SKIN_KEYS = SKIN_KEYS + [SECRET_SKIN_KEY]
 ALL_SKIN_NAME = {**SKIN_NAME, SECRET_SKIN_KEY: SECRET_SKIN_NAME}
 
 SKIN_DESC = {
@@ -483,7 +473,6 @@ MILESTONES = [
     ("energy_1m",       "Eternal Flame",       "Earn 1,000,000 Energy in total.",                        "mandarin_orange", "lifetime_energy",  1_000_000),
     ("all_done",        "In Honor of Stink'n", "Unlock every other milestone.",                          "wedding_cake",    "all_milestones",   0),
 ]
-MILESTONE_KEYS = [k for k, *_ in MILESTONES]
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Ammo attachments — radiating sprites that fly off your shots in flight
@@ -525,8 +514,6 @@ ATTACHMENT_DAMAGE_MULT = {k: m for k, _n, _c, m, *_ in ATTACHMENTS}
 ATTACHMENT_EMIT_PER_SEC = {k: r for k, _n, _c, _m, r, *_ in ATTACHMENTS}
 ATTACHMENT_LIFETIME = {k: t for k, _n, _c, _m, _r, t, *_ in ATTACHMENTS}
 ATTACHMENT_SPEED = {k: s for k, _n, _c, _m, _r, _t, s, *_ in ATTACHMENTS}
-ATTACHMENT_COLOR = {k: col for k, _n, _c, _m, _r, _t, _s, col, _d in ATTACHMENTS}
-ATTACHMENT_DESC = {k: d for k, _n, _c, _m, _r, _t, _s, _col, d in ATTACHMENTS}
 
 
 # Laser-eye Satoshi (final tier) — finite-pierce, not infinite
@@ -555,7 +542,6 @@ POWERUP_PIERCE = 8               # orange laser pierces more than the permanent 
 WORLD_EVENT_ASTEROID_PROB_PER_SEC = 0.015
 WORLD_EVENT_UFO_PROB_PER_SEC = 0.015
 WORLD_EVENT_COOLDOWN_SEC = 30.0
-WORLD_EVENT_NO_FIRE_START_SEC = 10.0
 # Secret Jekyll level is supposed to feel like reality is breaking — events
 # trigger ~3x as often there (combined with shorter cooldowns).
 SECRET_LEVEL_WORLD_EVENT_MULT = 3.0
@@ -607,6 +593,10 @@ PLAYER_SHOOT_COOLDOWN = 0.2      # seconds between shots (non-laser tiers)
 # carrying players through enemy buffs — mistakes now actually punish.
 PLAYER_START_LIVES = 2
 PLAYER_INVULN_AFTER_HIT = 1.0
+# v0.13.89: brief full-screen red tint after the player takes a hit.
+# Tuned to ~120ms so it reads as a flash without lingering long enough
+# to obscure the next incoming bullet during the longer invuln window.
+PLAYER_HIT_FLASH_SEC = 0.12
 # v0.13.77: hard cap on accumulated lives. Coldcard pickups grant +1 life
 # but can never push the player above this total.
 PLAYER_MAX_LIVES = 5

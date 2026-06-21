@@ -467,12 +467,15 @@ def login(username: str, password: str) -> Profile:
 
 
 def list_profiles() -> list[str]:
-    """Return usernames of all profiles, ordered oldest-first by mtime.
+    """Return usernames of all profiles, ordered alphabetically.
 
-    Numbering on the Choose Player screen ([1], [2], ...) reflects the
-    order profiles were created, so the original profile keeps its slot
-    even after new ones are added.
+    Sorting by mtime (the previous strategy) was unstable: every save()
+    rewrites the JSON via os.replace, which produces a new inode with a
+    fresh mtime. The "original" profile sank to whichever slot was last
+    saved, so the [1]/[2]/... numbering on the Choose Player screen
+    shuffled mid-session. Alphabetical username order is deterministic
+    and immune to save activity.
     """
     paths = list(_profiles_dir().glob("*.json"))
-    paths.sort(key=lambda p: p.stat().st_mtime)
+    paths.sort(key=lambda p: p.stem.lower())
     return [p.stem for p in paths]
