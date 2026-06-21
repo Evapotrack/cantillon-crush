@@ -143,9 +143,12 @@ class GameEngine:
         # Fonts
         # Larger fonts (bumped 2026-06-17 for laptop-screen readability).
         # v0.13.13: bumped another 5% per user request.
-        self.font_small = pygame.font.SysFont("Courier", 23)
-        self.font_med = pygame.font.SysFont("Courier", 34, bold=True)
-        self.font_big = pygame.font.SysFont("Courier", 59, bold=True)
+        # v0.13.87: all three fonts bumped ~5% per user request
+        # (23→24, 34→36, 59→62). Field Guide / Level Select margins all
+        # absorb the width growth; Level Select labels have scale-to-fit.
+        self.font_small = pygame.font.SysFont("Courier", 24)
+        self.font_med = pygame.font.SysFont("Courier", 36, bold=True)
+        self.font_big = pygame.font.SysFont("Courier", 62, bold=True)
         # Countdown from when LEVEL_PLAYING is entered until the gameplay
         # track starts (gives a moment of silence as the level "lands").
         self._gameplay_music_delay: float = 0.0
