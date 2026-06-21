@@ -2349,8 +2349,8 @@ class GameEngine:
             (enemy_icon(C.EnemyType.DOLLAR_BILL, quantum=True), "Quantum Bomb (very rare)",
              "Purple atom dollar. Clears the screen + freezes the banker 3s.", (200, 150, 255)),
             (enemy_icon(C.EnemyType.DOLLAR_BILL, coldcard=True), "Coldcard mk5 (very rare)",
-             "Orange hardware wallet that homes in on you. Shoot or touch "
-             f"for +1 life (max {C.PLAYER_MAX_LIVES}).", C.BITCOIN_ORANGE),
+             f"Orange wallet, homes in. Shoot/touch: +1 life (max {C.PLAYER_MAX_LIVES}).",
+             C.BITCOIN_ORANGE),
         ]
         y = 110
         for icon, name, desc, color in rows:
