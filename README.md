@@ -1,41 +1,41 @@
 # Cantillon Crush
 
-A retro 16-bit pixel-art Galaga-style arcade game where the player progresses through currency tiers — **cowrie shells → silver coins → gold coins → bitcoin → laser-eye Satoshi** — crushing fiat dollars fired by caricature central bankers.
+A retro 16-bit pixel-art arcade game where the player progresses through currency tiers — **cowrie shells → silver → gold → bitcoin → laser-eye Satoshi** — crushing fiat dollars fired by caricature central bankers.
 
 Named after the **[Cantillon Effect](https://en.wikipedia.org/wiki/Cantillon_effect)** (Richard Cantillon, 1680–1734): the principle that whoever receives newly-printed money first benefits most. The caricature central bankers are the Cantillon-Effect beneficiaries; you crush the fiat they spew.
 
-**License**: MIT — free for anyone to fork, extend, or learn from.
+**Mac-only. Free. MIT license.**
 
-## Install on macOS
+---
 
-Prerequisite: Python 3.10+ (`brew install python@3.12` or python.org installer).
+## Download
 
-### Option A — Desktop launcher (recommended during active development)
+Pre-built `.app` bundles for both Mac architectures are attached to each [GitHub Release](../../releases/latest):
 
-Always runs the latest code; auto-pulls on launch; no rebuild needed after updates.
+| Mac | Download |
+|---|---|
+| **Apple Silicon** (M1 / M2 / M3 / M4) | `Cantillon-Crush-vX.Y.Z-apple-silicon.app.zip` |
+| **Intel** (pre-2020 MacBooks, Intel iMacs) | `Cantillon-Crush-vX.Y.Z-intel.app.zip` |
 
-```bash
-cd btc-research/games/cantillon-crush
-./scripts/install_launcher.sh
-```
+Unzip → drag `Cantillon Crush.app` to Applications (or anywhere) → double-click to play.
 
-Then double-click **`Cantillon Crush.command`** on your Desktop. (It shows a
-generic terminal icon, but it always launches the newest version.)
+### First-launch Gatekeeper bypass
 
-### Option B — Standalone .app with custom cowrie-shell icon
+The app is **unsigned** (no Apple Developer ID — keeping the project genuinely free of App-Store-related costs and ceremony). macOS will block the first launch with *"Cantillon Crush can't be opened because Apple cannot check it for malicious software."*
 
-Builds a frozen double-click app. Re-run after code changes to refresh it.
+To run it the first time: **right-click the app → Open → click Open in the dialog.** After this one-time approval, it launches normally from then on.
 
-```bash
-cd btc-research/games/cantillon-crush
-./scripts/build_and_install.sh
-```
+If you'd rather satisfy yourself the source is safe before running an unsigned binary, see [Build from source](#build-from-source) below.
 
-Copies **`Cantillon Crush.app`** (with the cowrie-shell icon) to your Desktop.
-If macOS Gatekeeper blocks first launch, right-click the app → Open → confirm.
+---
 
-> Tip: during this rapid-iteration phase, use Option A — every `git pull` is
-> instantly playable. Switch to Option B when you want the polished icon.
+## System requirements
+
+- **macOS 12 Monterey or newer** (both Intel and Apple Silicon supported)
+- ~200 MB free disk space for the bundled `.app`
+- Pygame footprint: ~1–3% CPU at 60fps; no discrete GPU required
+
+---
 
 ## Controls
 
@@ -44,85 +44,111 @@ If macOS Gatekeeper blocks first launch, right-click the app → Open → confir
 | Move left | ← (Left arrow) |
 | Move right | → (Right arrow) |
 | Fire | Space bar |
-| Menu navigation | Number keys (1–5) |
-| Back / quit | Esc |
+| Menu navigation | Number keys (1–6) |
+| Back | Esc |
+| Mute / unmute music | M |
 | Quit from menu | Q |
+
+---
 
 ## Gameplay
 
-- **Goal**: clear all enemies AND reach the target score to complete each level
-- **Tiers**: start with cowrie shells (1 damage/shot); earn points to unlock silver (100), gold (500), bitcoin (1500), and laser-eye Satoshi (5000)
-- **Power-up**: orange-glowing enemies grant temporary laser-eye Satoshi mode (7s or 15 shots)
-- **Skill expression**: you can choose a *lower* tier than your max-unlocked for self-imposed harder play
-- **Lives**: 3 per run; lose all = game over
+- **Goal**: clear all enemies AND reach the target Energy for each of 17 standard levels (plus secret levels for completionists)
+- **Currency tiers**: start with cowrie shells (1 damage / shot). Earn Energy from kills to unlock silver (600 E), gold (3,000 E), bitcoin (15,000 E), and the laser-eye Satoshi tier (45,000 E)
+- **Attachments**: late-game cosmetic-and-functional upgrades — cannabis leaves, halo sword, pirate sword — each adds spark-damage AoE on hit
+- **Lives**: start with **2 per run**; Coldcard mk5 pickups (rare, orange, heat-seeks) grant **+1 life up to a max of 5**
+- **Specials**:
+  - **Orange Laser** (rare, glowing dollar): 7-second insta-kill mode
+  - **Quantum Bomb** (very rare, purple atom dollar): clears the screen + freezes the banker for 3 seconds
+  - **Stink'n Purple ammo** (special unlock): 6th selectable Currency card after meeting a hidden condition
+- **Skill expression**: you can voluntarily *downgrade* to a lower tier in the Currency menu for self-imposed harder play
+- **Secret levels**: Triple Crown completion unlocks **Level 18 (Kardashev)** and **Level 99 (Jekyll Island)** — significantly harder bonus content
 
-## Currency history
+---
 
-Each tier shows a brief history when selected in the Character Select screen — when the currency began being used, key milestones, when it phased out, common uses, and structural limits. See [`cantillon_crush/tier_history.py`](./cantillon_crush/tier_history.py) for the full text.
+## Profiles
 
-## Development quick-start
+- Each player creates a username + password; saves are local-only (no network, no cloud, no telemetry)
+- Storage: `~/Library/Application Support/Cantillon Crush/profiles/<username>.json`
+- Profiles include Energy wallet, owned skins / attachments, milestone progress, per-level stats (kills, deaths, completions with loadout history)
+- A device-shared **Guest** profile is available if you don't want to create an account
+
+---
+
+## Build from source
+
+Two reasons to do this: you want to audit the code before running the unsigned binary, or you want to develop / contribute.
+
+**Prerequisite**: Python 3.10 or newer ([python.org](https://www.python.org/downloads/) installer or `brew install python@3.12`).
 
 ```bash
-# from games/cantillon-crush/
+git clone https://github.com/evapotrack/cantillon-crush.git
+cd cantillon-crush
+
+# Standalone .app (matches the Release download)
+./scripts/build_and_install.sh
+# → produces dist/Cantillon Crush.app and copies it to your Desktop
+
+# OR run directly from source without building an .app
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -e ".[dev]"
-
-# Run directly (no .app needed)
 python -m cantillon_crush
 
-# Run tests
+# Run the test suite (56 smoke tests)
 pytest
-
-# Generate icon assets only
-python scripts/generate_icon.py
 ```
+
+---
 
 ## Project structure
 
 ```
 cantillon-crush/
-├── cantillon_crush/        # The game package
-│   ├── main.py             # Entry point
-│   ├── constants.py        # All tunable values
-│   ├── game.py             # State machine + main loop
-│   ├── player.py           # Player + currency-tier + power-up
-│   ├── enemies.py          # Dollar / hyperinflation / CBDC drone
-│   ├── bankers.py          # Caricature boss bankers
-│   ├── levels.py           # Level config + difficulty curve
-│   ├── profile.py          # Local profile save/load + bcrypt
-│   ├── ui.py               # UI helper stubs
-│   ├── input.py            # Key bindings
-│   ├── sprites.py          # Procedural pixel-art sprite generation
-│   └── tier_history.py     # Historical descriptions per tier
+├── cantillon_crush/        # game package
+│   ├── main.py             # entry point
+│   ├── game.py             # state machine + main loop
+│   ├── player.py           # player + currency-tier + power-up state
+│   ├── enemies.py          # dollar / hyperinflation / stablecoin / CBDC / alien
+│   ├── bankers.py          # caricature boss bankers
+│   ├── levels.py           # level config + difficulty curve
+│   ├── profile.py          # local profile save/load + PBKDF2 hashing
+│   ├── audio.py            # SFX + background music
+│   ├── sprites.py          # procedural pixel-art sprite generation
+│   ├── constants.py        # all tunable values
+│   ├── milestones.py       # achievement definitions
+│   ├── tier_history.py     # historical descriptions per tier
+│   └── input.py            # key bindings
 ├── scripts/
-│   ├── generate_icon.py    # Create icon.png + icon.icns
-│   └── build_and_install.sh # Full build + install to Desktop
-├── assets/                 # Generated icon + future audio/fonts
-├── tests/                  # Pytest smoke tests (22+)
-├── pyproject.toml          # Python deps
-├── README.md               # this file
+│   ├── generate_icon.py    # cowrie-shell .icns generator
+│   ├── build_and_install.sh # local-Mac build script
+│   └── generate_sfx.py     # procedural sound generation
+├── assets/                 # generated icon + audio assets
+├── tests/                  # pytest smoke tests
+├── docs/                   # design notes (iPhone port plan, etc.)
+├── .github/workflows/      # dual-arch macOS CI for Releases
+├── pyproject.toml
 └── LICENSE                 # MIT
 ```
 
-## Hardware target
-
-- 2018 MacBook Pro (Intel) — minimum supported
-- 2025 MacBook Air (Apple Silicon) — current target
-- Pygame CPU footprint: ~1–3% on either; no GPU stress
+---
 
 ## Reporting issues
 
-When you find a bug or unexpected behavior:
-1. Note what you did and what happened
-2. Note what you expected
-3. If the game crashed, copy the terminal output (run `python -m cantillon_crush` from terminal to see it)
-4. Walk through it issue-by-issue with the project maintainer
+Found a bug or want to suggest a tweak? [Open a GitHub issue](../../issues/new) with:
+1. What you did
+2. What happened
+3. What you expected
+4. If the game crashed: launch from terminal (`python -m cantillon_crush` after the build-from-source setup above) and paste the traceback
 
-## Sibling project
+---
 
-[Sat Rocket](../../2026-06-07-sat-rocket-game-concept.md) — Lightning-earning sibling concept (parked). Same genre, different goals.
+## Upstream
 
-## Design reference
+Active development happens in the [`evapotrack/btc-research`](https://github.com/evapotrack/btc-research) repo under `games/cantillon-crush/`. This repo is a subtree mirror for public distribution — what you see here is auto-extracted from the dev upstream and tagged for Releases.
 
-See [`2026-06-16-cantillon-crush-game-concept.md`](../../2026-06-16-cantillon-crush-game-concept.md) in the repo root for the full design brief.
+---
+
+## License
+
+MIT. See [LICENSE](./LICENSE). Free to fork, extend, share, learn from — commercial use included.

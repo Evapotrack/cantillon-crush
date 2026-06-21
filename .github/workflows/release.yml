@@ -1,0 +1,115 @@
+name: Release macOS Builds
+
+# Tag-driven release. Push a `v*` tag (e.g. `v0.13.89`) and this workflow
+# builds two .app bundles in parallel — one Intel (x86_64), one Apple Silicon
+# (arm64) — and attaches both to a GitHub Release for that tag.
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write   # needed for softprops/action-gh-release to create/edit Releases
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-13
+            arch: intel
+            arch_label: Intel (x86_64)
+          - runner: macos-14
+            arch: apple-silicon
+            arch_label: Apple Silicon (arm64)
+    runs-on: ${{ matrix.runner }}
+    name: Build ${{ matrix.arch_label }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: |
+          python -m venv .venv
+          source .venv/bin/activate
+          pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Run smoke tests
+        run: |
+          source .venv/bin/activate
+          SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy python -m pytest tests/test_smoke.py -q
+
+      - name: Generate icon
+        run: |
+          source .venv/bin/activate
+          python scripts/generate_icon.py
+
+      - name: Build .app with PyInstaller
+        # Same flags as scripts/build_and_install.sh; the script's Desktop /
+        # Dock-cache / kill-running-instance steps are dev-only and skipped
+        # in CI. PyInstaller picks up the runner's native architecture
+        # automatically (x86_64 on macos-13, arm64 on macos-14+).
+        run: |
+          source .venv/bin/activate
+          pyinstaller \
+            --windowed \
+            --noconfirm \
+            --clean \
+            --name "Cantillon Crush" \
+            --add-data "assets:assets" \
+            --icon=assets/icon.icns \
+            cantillon_crush/main.py
+
+      - name: Stamp version into Info.plist + re-sign
+        # Matches the build_and_install.sh stamping logic so the bundle's
+        # version is verifiable from Finder / Get-Info without unzipping
+        # the PYZ archive.
+        run: |
+          VERSION=$(grep -E '__version__' cantillon_crush/__init__.py | head -1 | sed -E 's/.*"([^"]+)".*/\1/')
+          INFO="dist/Cantillon Crush.app/Contents/Info.plist"
+          /usr/libexec/PlistBuddy -c "Delete :CFBundleShortVersionString" "$INFO" 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Add :CFBundleShortVersionString string $VERSION" "$INFO"
+          /usr/libexec/PlistBuddy -c "Delete :CFBundleVersion" "$INFO" 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Add :CFBundleVersion string $VERSION" "$INFO"
+          # Ad-hoc re-sign so Gatekeeper accepts the modified Info.plist.
+          # NOTE: this is unsigned (no Apple Developer ID), so users will
+          # still see the right-click → Open Gatekeeper prompt on first
+          # launch. That's documented in the README.
+          codesign --force --deep --sign - "dist/Cantillon Crush.app"
+
+      - name: Zip the .app (preserve internal symlinks)
+        # zip -y preserves symlinks inside the .app bundle (Contents/MacOS
+        # frameworks etc.) — without -y the bundle would be corrupted.
+        run: |
+          cd dist
+          ZIP_NAME="Cantillon-Crush-${{ github.ref_name }}-${{ matrix.arch }}.app.zip"
+          zip -r -y "$ZIP_NAME" "Cantillon Crush.app"
+          ls -lh "$ZIP_NAME"
+
+      - name: Upload to GitHub Release
+        # Both matrix jobs append to the same Release (created lazily on
+        # first run for this tag). Final Release has both arch zips.
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/Cantillon-Crush-${{ github.ref_name }}-${{ matrix.arch }}.app.zip
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          body: |
+            ## Cantillon Crush ${{ github.ref_name }}
+
+            Pick the build for your Mac:
+            - **Apple Silicon** (M1/M2/M3/M4): `Cantillon-Crush-${{ github.ref_name }}-apple-silicon.app.zip`
+            - **Intel** (pre-2020 MacBooks, Intel iMacs): `Cantillon-Crush-${{ github.ref_name }}-intel.app.zip`
+
+            ### First launch
+            macOS will block the app on first run because it isn't signed by an Apple Developer ID.
+            Workaround: **right-click the app → Open → confirm**. After that it launches normally.
+
+            ### What's new
+            Auto-generated release notes below.
