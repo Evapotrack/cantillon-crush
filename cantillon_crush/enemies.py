@@ -377,8 +377,13 @@ def spawn_enemy(enemy_type: C.EnemyType, x: float, y: float, *, orange_glow: boo
     if enemy_type == C.EnemyType.DOLLAR_BILL:
         e = DollarBill(x=x, y=y, orange_glow=orange_glow, quantum_bomb=quantum_bomb,
                        coldcard=coldcard, denomination=denomination)
-        if random.random() < 0.4:
-            e.sine_amplitude = 30 + random.random() * 30
+        # v0.13.88: anti-camp tuning — was 40% probability / 30-60px amplitude,
+        # which let an attachment user with wide AoE camp one column. Now 65%
+        # shuffle / 80-180px amplitude (peak-to-peak 160-360px ≈ 13-28% of
+        # the 1280-wide playfield). Forces lateral movement even on lucky
+        # no-UFO/no-asteroid runs.
+        if random.random() < 0.65:
+            e.sine_amplitude = 80 + random.random() * 100
             e.sine_frequency = 1.0 + random.random() * 1.5
         return e
     elif enemy_type == C.EnemyType.HYPERINFLATION_NOTE:
